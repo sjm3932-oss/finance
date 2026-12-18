@@ -8,7 +8,7 @@ Next.js only uploads files / shows UI and invokes Functions with the user JWT.
 | Name | Path | Role |
 |------|------|------|
 | `ocr-parse` | `supabase/functions/ocr-parse` | Storage image → Gemini Vision → `ocr_staging` |
-| `wealth-chat` | `supabase/functions/wealth-chat` | Rebuild wealth context → Gemini → `ai_chat_logs` |
+| `wealth-chat` | `supabase/functions/wealth-chat` | Wealth context + MCP broker tools + Gemini → `ai_chat_logs` |
 | `toss-sync` | `supabase/functions/toss-sync` | Toss Open API holdings/trades → MCP or queue |
 | `kis-sync` | `supabase/functions/kis-sync` | KIS (한투) keys in DB → MCP or Edge REST |
 | Shared | `supabase/functions/_shared/gemini.ts` | CORS, auth, Gemini REST helpers |
