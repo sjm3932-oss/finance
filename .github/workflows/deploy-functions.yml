@@ -44,3 +44,7 @@ jobs:
       - name: Deploy kis-sync
         if: steps.token.outputs.skip != '1'
         run: supabase functions deploy kis-sync --project-ref "$PROJECT_REF"
+
+      - name: Deploy wealth-chat
+        if: steps.token.outputs.skip != '1'
+        run: supabase functions deploy wealth-chat --project-ref "$PROJECT_REF"

@@ -40,6 +40,29 @@ export function TossSyncPanel() {
       });
   }, []);
 
+  function showJobResult(job: Job): boolean {
+    if (job.status === "ok") {
+      const parts = (job.result?.accounts || []).map((a) => {
+        const trades = Number(a.trades || 0);
+        const extra = trades ? ` · 체결 ${trades}건` : "";
+        return `${a.currency} ${a.holdings}종목 · 현금 ${a.cash}${extra}`;
+      });
+      setMsg(
+        parts.length
+          ? `동기화 완료. ${parts.join(" / ")}`
+          : "토스 계좌는 연결됐지만 보유 종목이 없습니다."
+      );
+      router.refresh();
+      return true;
+    }
+    if (job.status === "error") {
+      setMsg(null);
+      setErr(job.error || "동기화 실패");
+      return true;
+    }
+    return false;
+  }
+
   function pollJob(jobId: string) {
     let n = 0;
     const tick = async () => {
@@ -47,25 +70,7 @@ export function TossSyncPanel() {
       const res = await invokeEdge<{ job?: Job }>("toss-sync", { job_id: jobId });
       const job = res.job;
       if (!job) return;
-      if (job.status === "ok") {
-        const parts = (job.result?.accounts || []).map((a) => {
-          const trades = Number(a.trades || 0);
-          const extra = trades ? ` · 체결 ${trades}건` : "";
-          return `${a.currency} ${a.holdings}종목 · 현금 ${a.cash}${extra}`;
-        });
-        setMsg(
-          parts.length
-            ? `동기화 완료. ${parts.join(" / ")}`
-            : "토스 계좌는 연결됐지만 보유 종목이 없습니다."
-        );
-        router.refresh();
-        return;
-      }
-      if (job.status === "error") {
-        setMsg(null);
-        setErr(job.error || "동기화 실패");
-        return;
-      }
+      if (showJobResult(job)) return;
       if (n > 40) {
         setMsg(null);
         setErr(
@@ -86,15 +91,18 @@ export function TossSyncPanel() {
   function sync() {
     start(async () => {
       setErr(null);
-      setMsg("클라우드 워커에 작업을 넣는 중…");
+      setMsg("토스증권에 연결하는 중…");
       try {
         const res = await invokeEdge<{
+          mode?: string;
           job_id?: string;
+          job?: Job;
           worker_online?: boolean;
           worker_ip?: string | null;
         }>("toss-sync", {});
         if (res.worker_ip) setWorkerIp(res.worker_ip);
         setWorkerOnline(!!res.worker_online);
+        if (res.job && showJobResult(res.job)) return;
         if (!res.job_id) throw new Error("작업 ID가 없습니다.");
         if (!res.worker_online) {
           setMsg(null);

@@ -6,6 +6,7 @@ import {
   requireCoupleUser,
   serviceClient,
 } from "../_shared/gemini.ts";
+import { callMcpTool, getMcpConfig } from "../_shared/mcp.ts";
 
 const SPEAKER_BY_EMAIL: Record<string, string> = {
   "sjm3932@gmail.com": "정명",
@@ -47,7 +48,7 @@ FOLLOWUPS:
 말투: 존댓말, 따뜻하고 차분. 이모지 금지. 공포·단정 금지.
 
 할루시네이션 금지:
-1. 개인 숫자는 WEALTH_CONTEXT만 사실로 쓰세요.
+1. 개인 숫자는 WEALTH_CONTEXT 또는 실시간 증권사 MCP 도구 조회 결과만 사실로 쓰세요.
 2. 시세 "왜"는 market_news 또는 검색 근거가 있을 때만.
 3. 없는 계좌·숫자를 만들지 마세요. 없으면 "기록에 없어요"라고 하세요.
 4. 매수·매도 권유·확정 세금 단정 금지. 추정은 "참고용 추정".
@@ -989,12 +990,73 @@ async function buildContext(
   return { ctx, text };
 }
 
-async function callGemini(opts: {
+type GeminiPart =
+  | { text: string }
+  | { functionCall: { name: string; args?: Record<string, unknown> } }
+  | { functionResponse: { name: string; response: Record<string, unknown> } };
+
+type GeminiTurn = { role: string; parts: GeminiPart[] };
+
+const BROKER_MCP_DECLARATIONS = [
+  {
+    name: "broker_status",
+    description: "한국투자증권·토스증권 API 연결 상태, 고정 IP, 최근 동기화 작업 상태를 확인합니다.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "get_holdings",
+    description: "한국투자증권(위탁 01/ISA 21/개인연금 22/퇴직연금 29) 및 토스증권의 실시간 보유 종목과 예수금을 조회합니다.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        broker: { type: "STRING", enum: ["kis", "toss", "all"], description: "조회할 증권사" },
+        product: { type: "STRING", description: "한투 상품코드 필터 (01, 21, 22, 29 중 선택)" },
+      },
+    },
+  },
+  {
+    name: "get_recent_trades",
+    description: "한투·토스증권의 최근 체결(매수/매도) 내역을 실시간 조회합니다.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        broker: { type: "STRING", enum: ["kis", "toss", "all"], description: "조회할 증권사" },
+        lookback_days: { type: "INTEGER", description: "조회 일수 (1~365, 기본 30)" },
+        product: { type: "STRING", description: "한투 상품코드 필터 (01, 21, 22, 29)" },
+      },
+    },
+  },
+  {
+    name: "get_dividends",
+    description: "한국투자증권 국내/해외 배당 입금 내역을 실시간 조회합니다.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        lookback_days: { type: "INTEGER", description: "조회 일수 (1~365, 기본 90)" },
+        product: { type: "STRING", description: "한투 상품코드 필터 (01, 21, 22, 29)" },
+      },
+    },
+  },
+  {
+    name: "get_stock_quote",
+    description: "한국투자증권 Open API로 국내(6자리 코드 예: 005930) 또는 미국 주식(예: AAPL) 실시간 현재가를 조회합니다.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        ticker: { type: "STRING", description: "종목 티커 (예: 005930, AAPL)" },
+        exchange: { type: "STRING", description: "미국 거래소 코드 (NAS, NYS, AMS 중 선택)" },
+      },
+      required: ["ticker"],
+    },
+  },
+];
+
+async function generateOnce(opts: {
   apiKey: string;
   model: string;
   systemPrompt: string;
-  turns: { role: string; parts: { text: string }[] }[];
-  useSearch: boolean;
+  turns: GeminiTurn[];
+  tools?: unknown[];
 }) {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent?key=${opts.apiKey}`;
@@ -1003,8 +1065,8 @@ async function callGemini(opts: {
     contents: opts.turns,
     generationConfig: { temperature: 0.25 },
   };
-  if (opts.useSearch) {
-    body.tools = [{ google_search: {} }];
+  if (opts.tools && opts.tools.length) {
+    body.tools = opts.tools;
   }
   const res = await fetch(url, {
     method: "POST",
@@ -1016,6 +1078,96 @@ async function callGemini(opts: {
     throw new Error(`Gemini ${res.status}: ${raw.slice(0, 400)}`);
   }
   return JSON.parse(raw) as Record<string, unknown>;
+}
+
+async function callGemini(opts: {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  turns: GeminiTurn[];
+  useSearch: boolean;
+  useMcp: boolean;
+}): Promise<{ data: Record<string, unknown>; mcpToolsUsed: string[] }> {
+  const tools: unknown[] = [];
+  if (opts.useMcp) {
+    tools.push({ functionDeclarations: BROKER_MCP_DECLARATIONS });
+  }
+  if (opts.useSearch) {
+    tools.push({ google_search: {} });
+  }
+
+  const history: GeminiTurn[] = [...opts.turns];
+  const mcpToolsUsed: string[] = [];
+
+  let activeTools = tools;
+  let data: Record<string, unknown>;
+  try {
+    data = await generateOnce({
+      apiKey: opts.apiKey,
+      model: opts.model,
+      systemPrompt: opts.systemPrompt,
+      turns: history,
+      tools: activeTools,
+    });
+  } catch (err) {
+    // Some models reject combining google_search + functionDeclarations in one request.
+    if (opts.useMcp && opts.useSearch) {
+      activeTools = [{ functionDeclarations: BROKER_MCP_DECLARATIONS }];
+      data = await generateOnce({
+        apiKey: opts.apiKey,
+        model: opts.model,
+        systemPrompt: opts.systemPrompt,
+        turns: history,
+        tools: activeTools,
+      });
+    } else {
+      throw err;
+    }
+  }
+
+  for (let round = 0; round < 3 && opts.useMcp; round++) {
+    const candidates = (data.candidates as Array<{ content?: { parts?: GeminiPart[] } }>) || [];
+    const parts = candidates[0]?.content?.parts || [];
+    const calls = parts.filter(
+      (p): p is { functionCall: { name: string; args?: Record<string, unknown> } } =>
+        Boolean(p && typeof p === "object" && "functionCall" in p && p.functionCall?.name),
+    );
+    if (!calls.length) break;
+
+    history.push({ role: "model", parts });
+    const responses: GeminiPart[] = [];
+    for (const c of calls) {
+      const toolName = c.functionCall.name;
+      mcpToolsUsed.push(toolName);
+      let toolResult: Record<string, unknown>;
+      try {
+        toolResult = await callMcpTool(toolName, c.functionCall.args || {}, {
+          timeoutMs: 35_000,
+        });
+      } catch (e) {
+        toolResult = {
+          ok: false,
+          error: e instanceof Error ? e.message : String(e),
+        };
+      }
+      responses.push({
+        functionResponse: {
+          name: toolName,
+          response: toolResult,
+        },
+      });
+    }
+    history.push({ role: "user", parts: responses });
+    data = await generateOnce({
+      apiKey: opts.apiKey,
+      model: opts.model,
+      systemPrompt: opts.systemPrompt,
+      turns: history,
+      tools: activeTools,
+    });
+  }
+
+  return { data, mcpToolsUsed };
 }
 
 Deno.serve(async (req) => {
@@ -1045,7 +1197,8 @@ Deno.serve(async (req) => {
       light,
     });
 
-    const turns: { role: string; parts: { text: string }[] }[] = [];
+    const turns: GeminiTurn[] = [];
+    const useMcp = Boolean(getMcpConfig());
     turns.push({
       role: "user",
       parts: [
@@ -1053,7 +1206,10 @@ Deno.serve(async (req) => {
           text:
             `WEALTH_CONTEXT:\n${contextText}\n\n` +
             `지금 대화 상대는 ${speakerName} 님입니다. 호칭은 "${speakerName} 님"만 쓰고 고객님은 금지입니다. ` +
-            `숫자는 WEALTH_CONTEXT만 사용하세요. 답은 짧게, 끝에 FOLLOWUPS 2~3개를 넣으세요. ` +
+            (useMcp
+              ? `최신 실시간 잔고·체결·배당·현재가가 필요하면 연결된 증권사 MCP 도구를 호출하고, 그 외 숫자는 WEALTH_CONTEXT를 사용하세요. `
+              : `숫자는 WEALTH_CONTEXT만 사용하세요. `) +
+            `답은 짧게, 끝에 FOLLOWUPS 2~3개를 넣으세요. ` +
             (light
               ? `후속(light) 모드입니다. 실시간 뉴스/검색 없이 DB·캐시로만 짧게 답하세요. `
               : `필요하면 검색으로 개념·시세 원인을 확인하세요. `) +
@@ -1086,33 +1242,42 @@ Deno.serve(async (req) => {
 
     let data: Record<string, unknown>;
     let usedSearch = false;
+    let mcpToolsUsed: string[] = [];
     if (light) {
-      data = await callGemini({
+      const res = await callGemini({
         apiKey,
         model,
         systemPrompt,
         turns,
         useSearch: false,
+        useMcp,
       });
+      data = res.data;
+      mcpToolsUsed = res.mcpToolsUsed;
     } else {
       usedSearch = true;
       try {
-        data = await callGemini({
+        const res = await callGemini({
           apiKey,
           model,
           systemPrompt,
           turns,
           useSearch: true,
+          useMcp,
         });
+        data = res.data;
+        mcpToolsUsed = res.mcpToolsUsed;
       } catch (e) {
         usedSearch = false;
-        data = await callGemini({
+        const res = await callGemini({
           apiKey,
           model,
           systemPrompt,
           turns,
           useSearch: false,
+          useMcp: false,
         });
+        data = res.data;
         if (!data) throw e;
       }
     }
@@ -1156,6 +1321,8 @@ Deno.serve(async (req) => {
         ...ctx.meta,
         light,
         grounded_search: usedSearch,
+        mcp_enabled: useMcp,
+        mcp_tools_used: mcpToolsUsed,
         sources: sources.length,
         followups: followups.length,
         speaker: speakerName,

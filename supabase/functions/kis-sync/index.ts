@@ -14,6 +14,7 @@ import {
   runKisSync,
   settingsPublic,
 } from "../_shared/kis.ts";
+import { callMcpTool, checkMcpHealth, getMcpConfig } from "../_shared/mcp.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -32,9 +33,13 @@ Deno.serve(async (req) => {
     }
 
     if (req.method === "GET") {
+      const mcpCfg = getMcpConfig();
+      const mcpHealth = mcpCfg ? await checkMcpHealth() : { online: false };
       return json({
         ok: true,
-        mode: "edge",
+        mode: mcpCfg && mcpHealth.online ? "mcp" : "edge",
+        mcp_enabled: !!mcpCfg,
+        mcp_online: mcpHealth.online,
         default_accounts: DEFAULT_ACCOUNTS,
         ...(await settingsStatus()),
       });
@@ -51,9 +56,13 @@ Deno.serve(async (req) => {
     }
 
     if (body.probe) {
+      const mcpCfg = getMcpConfig();
+      const mcpHealth = mcpCfg ? await checkMcpHealth() : { online: false };
       return json({
         ok: true,
-        mode: "edge",
+        mode: mcpCfg && mcpHealth.online ? "mcp" : "edge",
+        mcp_enabled: !!mcpCfg,
+        mcp_online: mcpHealth.online,
         worker_online: true,
         default_accounts: DEFAULT_ACCOUNTS,
         ...(await settingsStatus()),
@@ -144,7 +153,29 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const result = await runKisSync(admin, { userId: user.id, lookbackDays: 90 });
+      let result: Record<string, unknown> | null = null;
+      let mode = "edge";
+      if (getMcpConfig()) {
+        try {
+          const mcpRes = await callMcpTool("sync_broker_accounts", {
+            broker: "kis",
+            user_id: user.id,
+          });
+          const kisRes = (mcpRes.results as Record<string, unknown> | undefined)?.kis;
+          const kisErr = (mcpRes.errors as Record<string, unknown> | undefined)?.kis;
+          if (kisRes && typeof kisRes === "object") {
+            result = kisRes as Record<string, unknown>;
+            mode = "mcp";
+          } else if (typeof kisErr === "string" && kisErr) {
+            throw new Error(kisErr);
+          }
+        } catch (mcpErr) {
+          console.warn("kis-sync MCP failed, falling back to Edge:", mcpErr);
+        }
+      }
+      if (!result) {
+        result = await runKisSync(admin, { userId: user.id, lookbackDays: 90 });
+      }
       await admin
         .from("kis_sync_jobs")
         .update({ status: "ok", result, finished_at: new Date().toISOString(), error: null })
@@ -152,6 +183,7 @@ Deno.serve(async (req) => {
       return json({
         ok: true,
         ran: true,
+        mode,
         job_id: job.id,
         worker_online: true,
         ...result,

@@ -9,9 +9,10 @@ Next.js only uploads files / shows UI and invokes Functions with the user JWT.
 |------|------|------|
 | `ocr-parse` | `supabase/functions/ocr-parse` | Storage image → Gemini Vision → `ocr_staging` |
 | `wealth-chat` | `supabase/functions/wealth-chat` | Rebuild wealth context → Gemini → `ai_chat_logs` |
-| `toss-sync` | `supabase/functions/toss-sync` | Toss Open API holdings/trades → queue |
-| `kis-sync` | `supabase/functions/kis-sync` | KIS (한투) keys in DB → holdings/trades/dividends |
+| `toss-sync` | `supabase/functions/toss-sync` | Toss Open API holdings/trades → MCP or queue |
+| `kis-sync` | `supabase/functions/kis-sync` | KIS (한투) keys in DB → MCP or Edge REST |
 | Shared | `supabase/functions/_shared/gemini.ts` | CORS, auth, Gemini REST helpers |
+| Shared | `supabase/functions/_shared/mcp.ts` | Streamable HTTP MCP client (`BROKER_MCP_URL`) |
 
 ## Deploy (cloud only — no laptop)
 
@@ -21,6 +22,7 @@ Next.js only uploads files / shows UI and invokes Functions with the user JWT.
 4. Or GitHub Actions: workflow `Deploy Edge Functions` (`.github/workflows/deploy-functions.yml`)
 
 `TOSS_CLIENT_ID` / `TOSS_CLIENT_SECRET` are Edge Function secrets (already in the project). They are not a substitute for deploying the function code.
+Optional MCP bridge secrets: `BROKER_MCP_URL` (e.g. `https://.../mcp`), `BROKER_MCP_TOKEN`. When set, `wealth-chat`, `kis-sync`, and `toss-sync` call the unified Python MCP server (`mcp_server/`) on the static-IP VM; when unset, they fall back to the existing Edge/queue path.
 
 Platform already injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 

@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "broker_mcp_local": {
+      "command": "python3",
+      "args": ["-m", "mcp_server", "--transport", "stdio"],
+      "env": {
+        "SUPABASE_URL": "https://lsqkixysysfhywipmrky.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": "",
+        "KIS_APP_KEY": "",
+        "KIS_APP_SECRET": "",
+        "KIS_ACCOUNTS": "",
+        "KIS_ENV": "real",
+        "TOSS_CLIENT_ID": "",
+        "TOSS_CLIENT_SECRET": ""
+      }
+    },
+    "broker_mcp_remote": {
+      "type": "streamable-http",
+      "url": "https://your-mcp-host.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCP_AUTH_TOKEN"
+      }
+    }
+  }
+}

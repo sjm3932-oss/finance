@@ -1,0 +1,5 @@
+# Optional HTTPS reverse proxy for broker-mcp on the static-IP VM.
+# Replace mcp.example.com with a domain (or sslip.io / DuckDNS) pointing to the VM IP.
+mcp.example.com {
+    reverse_proxy 127.0.0.1:8765
+}
