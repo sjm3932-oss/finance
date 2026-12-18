@@ -1,4 +1,5 @@
 name: Deploy Edge Functions
+# Deploys app-gateway, toss-sync, kis-sync, and wealth-chat to Supabase.
 
 on:
   workflow_dispatch:
