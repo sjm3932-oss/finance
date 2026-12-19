@@ -382,6 +382,28 @@ export async function loadTickerHistory(ticker: string, accountIds: string[] | n
   };
 }
 
+export type DebtTxRow = {
+  id?: string;
+  debt_id: string;
+  tx_date: string;
+  tx_type: string;
+  amount: number;
+  interest_portion: number | null;
+  principal_portion: number | null;
+  balance_before: number | null;
+  balance_after: number | null;
+  rate_used: number | null;
+  memo: string | null;
+};
+
+export type DebtRateRow = {
+  id?: string;
+  debt_id: string;
+  effective_date: string;
+  interest_rate: number;
+  memo: string | null;
+};
+
 export async function loadDebtDashboard(accountIds: string[] | null) {
   const supabase = await createClient();
   let debts = await safeSelect<
@@ -396,6 +418,7 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
       .select(
         "id,lender,principal,due_date,ownership,interest_rate,debt_kind,original_principal,memo,account_id"
       )
+      .order("principal", { ascending: false })
   );
   if (accountIds) {
     debts = debts.filter(
@@ -404,18 +427,30 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
   }
 
   const debtIds = debts.map((d) => d.id).filter(Boolean) as string[];
-  let txs: Record<string, unknown>[] = [];
+  let txs: DebtTxRow[] = [];
+  let rateHistory: DebtRateRow[] = [];
   if (debtIds.length) {
-    txs = await safeSelect(() =>
-      supabase
-        .from("debt_transactions")
-        .select(
-          "debt_id,tx_date,tx_type,amount,interest_portion,principal_portion,balance_before,balance_after,rate_used,memo"
-        )
-        .in("debt_id", debtIds)
-        .order("tx_date", { ascending: false })
-        .limit(200)
-    );
+    [txs, rateHistory] = await Promise.all([
+      safeSelect<DebtTxRow>(() =>
+        supabase
+          .from("debt_transactions")
+          .select(
+            "id,debt_id,tx_date,tx_type,amount,interest_portion,principal_portion,balance_before,balance_after,rate_used,memo"
+          )
+          .in("debt_id", debtIds)
+          .order("tx_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(200)
+      ),
+      safeSelect<DebtRateRow>(() =>
+        supabase
+          .from("debt_rate_history")
+          .select("id,debt_id,effective_date,interest_rate,memo")
+          .in("debt_id", debtIds)
+          .order("effective_date", { ascending: false })
+          .limit(50)
+      ),
+    ]);
   }
 
   const total = debts.reduce((s, d) => s + Number(d.principal || 0), 0);
@@ -423,6 +458,16 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
     (s, d) => s + Number(d.original_principal ?? d.principal ?? 0),
     0
   );
+  const totalInterestPaid = txs.reduce(
+    (s, t) => s + Number(t.interest_portion || 0),
+    0
+  );
+  const totalPaid = txs.reduce((s, t) => {
+    if (t.tx_type === "payment" || t.tx_type === "repayment" || t.tx_type === "decrease") {
+      return s + Number(t.amount || 0);
+    }
+    return s;
+  }, 0);
   const byKind = new Map<string, number>();
   for (const d of debts) {
     const k = d.debt_kind || "other";
@@ -432,9 +477,12 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
   return {
     debts,
     txs,
+    rateHistory,
     total,
     original: orig,
     repaid: Math.max(0, orig - total),
+    totalInterestPaid,
+    totalPaid,
     byKind: [...byKind.entries()].map(([kind, value]) => ({ kind, value })),
   };
 }

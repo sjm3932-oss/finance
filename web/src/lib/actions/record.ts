@@ -604,11 +604,13 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
     let original_principal = num(formData.get("original_principal"));
     const interest_rate = num(formData.get("interest_rate"));
     const due_date = str(formData.get("due_date")) || null;
+    const effective_date = str(formData.get("effective_date")) || todayKst();
     const account_id = str(formData.get("account_id")) || null;
-    const ownership = str(formData.get("ownership")) || "joint";
+    const ownership = str(formData.get("ownership")) || "mine";
     const memo = str(formData.get("memo")) || null;
 
     if (!lender) return fail("대출명/기관을 입력하세요.");
+    if (!OWNERSHIPS.has(ownership)) return fail("소유를 확인하세요.");
     if (!Number.isFinite(principal) || principal < 0) return fail("잔금을 확인하세요.");
     if (!Number.isFinite(original_principal) || original_principal <= 0) {
       original_principal = principal;
@@ -649,7 +651,7 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
       await supabase.from("debt_rate_history").insert({
         debt_id: data.id,
         user_id: user.id,
-        effective_date: todayKst(),
+        effective_date,
         interest_rate,
         memo: "등록 시 이자율",
       });
@@ -706,6 +708,9 @@ export async function recordDebtPayment(formData: FormData): Promise<ActionResul
     const tx_date =
       str(formData.get("tx_date")) || todayKst();
     const memo = str(formData.get("memo")) || "월 원리금 납부";
+    const principalRaw = str(formData.get("principal_portion"));
+    const interestRaw = str(formData.get("interest_portion"));
+    const rateRaw = str(formData.get("rate_used"));
 
     if (!debt_id) return fail("부채를 선택하세요.");
     if (!Number.isFinite(amount) || amount <= 0) return fail("납부 금액을 확인하세요.");
@@ -718,8 +723,64 @@ export async function recordDebtPayment(formData: FormData): Promise<ActionResul
     if (derr || !debt) return fail(derr ? humanizeDbError(derr.message) : "부채를 찾을 수 없습니다.");
 
     const bal = Number(debt.principal || 0);
-    const rate = Number(debt.interest_rate || 0);
-    const { interest, principal } = splitMonthlyPayment(bal, rate, amount);
+    let rate = Number(debt.interest_rate || 0);
+    if (rateRaw !== "") {
+      const parsedRate = num(rateRaw);
+      if (!Number.isFinite(parsedRate) || parsedRate < 0) {
+        return fail("적용 이자율을 확인하세요.");
+      }
+      rate = parsedRate;
+    } else {
+      const { data: hist } = await supabase
+        .from("debt_rate_history")
+        .select("interest_rate")
+        .eq("debt_id", debt_id)
+        .lte("effective_date", tx_date)
+        .order("effective_date", { ascending: false })
+        .limit(1);
+      if (hist && hist.length > 0 && Number.isFinite(Number(hist[0].interest_rate))) {
+        rate = Number(hist[0].interest_rate);
+      }
+    }
+
+    let interest: number;
+    let principal: number;
+    if (principalRaw !== "" || interestRaw !== "") {
+      const hasP = principalRaw !== "";
+      const hasI = interestRaw !== "";
+      const pVal = hasP ? num(principalRaw) : NaN;
+      const iVal = hasI ? num(interestRaw) : NaN;
+      if (hasP && (!Number.isFinite(pVal) || pVal < 0)) {
+        return fail("원금 상환액을 확인하세요.");
+      }
+      if (hasI && (!Number.isFinite(iVal) || iVal < 0)) {
+        return fail("이자 납부액을 확인하세요.");
+      }
+      if (hasP && hasI) {
+        if (Math.abs(pVal + iVal - amount) > 1) {
+          return fail("원금과 이자의 합계가 납부 금액과 일치해야 합니다.");
+        }
+        principal = pVal;
+        interest = iVal;
+      } else if (hasP) {
+        principal = pVal;
+        interest = amount - pVal;
+      } else {
+        interest = iVal;
+        principal = amount - iVal;
+      }
+      if (principal < 0 || interest < 0) {
+        return fail("원금과 이자는 0원 이상이어야 합니다.");
+      }
+      if (principal > bal) {
+        return fail("원금 상환액이 현재 잔금을 초과합니다.");
+      }
+    } else {
+      const split = splitMonthlyPayment(bal, rate, amount);
+      interest = split.interest;
+      principal = split.principal;
+    }
+
     const balance_after = Math.max(bal - principal, 0);
 
     const { error } = await supabase.from("debt_transactions").insert({
@@ -737,7 +798,9 @@ export async function recordDebtPayment(formData: FormData): Promise<ActionResul
     });
     if (error) return dbFail(error);
     revalidateRecord();
-    return ok("납부를 기록했습니다. 잔금이 반영됩니다.");
+    return ok(
+      `납부를 기록했습니다. (원금 ${Math.round(principal).toLocaleString("ko-KR")}원 · 이자 ${Math.round(interest).toLocaleString("ko-KR")}원)`
+    );
   } catch (e) {
     return fail(e instanceof Error ? e.message : "실패했습니다.");
   }
@@ -749,6 +812,8 @@ export async function adjustDebt(formData: FormData): Promise<ActionResult> {
     const debt_id = str(formData.get("debt_id"));
     const tx_type = str(formData.get("tx_type")) || "repayment";
     const amount = num(formData.get("amount"));
+    const interestRaw = str(formData.get("interest_portion"));
+    const interest_portion = interestRaw === "" ? 0 : num(interestRaw);
     const tx_date =
       str(formData.get("tx_date")) || todayKst();
     const memo = str(formData.get("memo")) || null;
@@ -758,6 +823,9 @@ export async function adjustDebt(formData: FormData): Promise<ActionResult> {
       return fail("유형을 확인하세요.");
     }
     if (!Number.isFinite(amount) || amount <= 0) return fail("금액을 확인하세요.");
+    if (!Number.isFinite(interest_portion) || interest_portion < 0) {
+      return fail("경과이자를 확인하세요.");
+    }
 
     const { data: debt, error: derr } = await supabase
       .from("debts")
@@ -769,21 +837,35 @@ export async function adjustDebt(formData: FormData): Promise<ActionResult> {
     const bal = Number(debt.principal || 0);
     const rate = Number(debt.interest_rate || 0);
 
+    if (tx_type === "repayment" && amount > bal) {
+      return fail("원금 상환액이 현재 잔금을 초과합니다.");
+    }
+
+    const withInterest = tx_type === "repayment" && interest_portion > 0;
+    const balance_after =
+      tx_type === "increase" ? bal + amount : Math.max(bal - amount, 0);
+
     const { error } = await supabase.from("debt_transactions").insert({
       debt_id,
       user_id: user.id,
-      tx_type,
-      amount,
+      tx_type: withInterest ? "payment" : tx_type,
+      amount: withInterest ? amount + interest_portion : amount,
       tx_date,
-      memo,
+      memo: memo || (withInterest ? "중도상환" : null),
       principal_portion: tx_type === "repayment" ? amount : null,
+      interest_portion: tx_type === "repayment" ? interest_portion : 0,
       balance_before: bal,
+      balance_after,
       rate_used: rate,
     });
     if (error) return dbFail(error);
     revalidateRecord();
     return ok(
-      tx_type === "increase" ? "추가 차입을 기록했습니다." : "원금 상환을 기록했습니다."
+      tx_type === "increase"
+        ? "추가 차입을 기록했습니다."
+        : withInterest
+          ? `중도상환을 기록했습니다. (원금 ${Math.round(amount).toLocaleString("ko-KR")}원 · 이자 ${Math.round(interest_portion).toLocaleString("ko-KR")}원)`
+          : "원금 상환을 기록했습니다."
     );
   } catch (e) {
     return fail(e instanceof Error ? e.message : "실패했습니다.");

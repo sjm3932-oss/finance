@@ -7,10 +7,8 @@ import { MonthlySummaryCard } from "@/components/MonthlySummaryCard";
 import { AlertBanners } from "@/components/AlertBanners";
 import { NetWorthTrend } from "@/components/NetWorthTrend";
 import { AllocationTreemap } from "@/components/AllocationTreemap";
-import { PeriodChangeRow } from "@/components/PeriodChangeRow";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import {
-  loadPeriodChange,
   loadBenchmarkSeries,
   loadRealizedRows,
 } from "@/lib/data-insights";
@@ -48,8 +46,7 @@ export default async function HomePage({
     sp.sub && sp.sub !== "전체" ? sp.sub : null
   );
 
-  const [period, benchmark, realized] = await Promise.all([
-    loadPeriodChange(nw.invest, accountIds),
+  const [benchmark, realized] = await Promise.all([
     loadBenchmarkSeries(snaps, "sp500"),
     loadRealizedRows(snap.usdkrw, accountIds),
   ]);
@@ -75,7 +72,6 @@ export default async function HomePage({
       </Suspense>
 
       <AlertBanners alerts={alerts} />
-      <PeriodChangeRow period={period} />
       <NetWorthHero nw={nw} returnPct={returnPct} />
 
       <div className="grid grid-cols-2 gap-2">
