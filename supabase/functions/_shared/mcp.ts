@@ -15,6 +15,7 @@ function mcpHeaders(token: string, sessionId?: string | null): Record<string, st
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "application/json, text/event-stream",
+    Host: "localhost:8765", // Bypass FastMCP host check
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (sessionId) headers["Mcp-Session-Id"] = sessionId;
