@@ -5,13 +5,8 @@ import { HoldingList } from "@/components/HoldingList";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { MonthlySummaryCard } from "@/components/MonthlySummaryCard";
 import { AlertBanners } from "@/components/AlertBanners";
-import { NetWorthTrend } from "@/components/NetWorthTrend";
-import { AllocationTreemap } from "@/components/AllocationTreemap";
 import { loadPortfolioSnapshot } from "@/lib/data";
-import {
-  loadBenchmarkSeries,
-  loadRealizedRows,
-} from "@/lib/data-insights";
+import { loadRealizedRows } from "@/lib/data-insights";
 import { SignedAmount } from "@/components/SignedValue";
 import { accountIdsForInstitution, filterQuery } from "@/lib/portfolio";
 
@@ -35,7 +30,6 @@ export default async function HomePage({
     latestSnap,
     monthly,
     alerts,
-    snaps,
     live,
     accounts,
   } = snap;
@@ -46,10 +40,7 @@ export default async function HomePage({
     sp.sub && sp.sub !== "전체" ? sp.sub : null
   );
 
-  const [benchmark, realized] = await Promise.all([
-    loadBenchmarkSeries(snaps, "sp500"),
-    loadRealizedRows(snap.usdkrw, accountIds),
-  ]);
+  const realized = await loadRealizedRows(snap.usdkrw, accountIds);
 
   const ytdRealized = realized
     .filter((r) => r.event_date.startsWith(String(new Date().getFullYear())))
@@ -64,7 +55,7 @@ export default async function HomePage({
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight">홈</h1>
-        <p className="mt-1 text-sm text-muted">순자산 · 추이 · 손익 요약</p>
+        <p className="mt-1 text-sm text-muted">순자산 · 손익 요약</p>
       </div>
 
       <Suspense fallback={null}>
@@ -97,8 +88,6 @@ export default async function HomePage({
       ) : null}
 
       <MonthlySummaryCard monthly={monthly} />
-      <AllocationTreemap live={live} />
-      <NetWorthTrend snaps={snaps} benchmark={benchmark} />
 
       <section className="space-y-3">
         <div className="flex items-end justify-between">
