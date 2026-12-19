@@ -10,19 +10,6 @@ import {
 } from "react";
 import { markNavStart } from "@/components/navBusy";
 
-const PREFETCH_HREFS = [
-  "/",
-  "/holdings",
-  "/more/debts",
-  "/more/net-worth",
-  "/more",
-  "/pnl",
-  "/record",
-  "/ocr",
-  "/more/tax",
-  "/chat",
-] as const;
-
 function isDebtSection(pathname: string) {
   return pathname.startsWith("/more/debts");
 }
@@ -197,12 +184,6 @@ export function BottomNav() {
     if (!isMoreSection(pathname)) setForceMain(false);
     setPressedHref(null);
   }, [pathname]);
-
-  useEffect(() => {
-    for (const href of PREFETCH_HREFS) {
-      router.prefetch(href);
-    }
-  }, [router]);
 
   if (pathname.startsWith("/chat") || pathname.startsWith("/login")) {
     return null;

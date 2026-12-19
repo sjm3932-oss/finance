@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { invokeEdge } from "@/lib/edge";
 import { executeAiRecord } from "@/lib/actions/ai-record";
@@ -19,6 +19,83 @@ type DraftStatus = {
   state: "idle" | "saving" | "saved" | "cancelled" | "error";
   message?: string;
 };
+
+const STARTER_PROMPTS = [
+  "지금 우리 순자산 요약해줘",
+  "이번 달 수익률 상위·하위 종목 알려줘",
+  "하나은행 정기예금 1천만원 3.5% 등록해줘",
+  "아파트 시세 8억 5천으로 수정해줘",
+];
+
+/** Lightweight zero-dependency inline markdown (**bold**, `code`). */
+function renderInline(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={i} className="font-extrabold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-canvas px-1 py-0.5 font-mono text-[12px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
+function ChatMarkdown({ content }: { content: string }) {
+  const lines = content.split("\n");
+  return (
+    <div className="space-y-1.5">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={idx} className="h-1" />;
+        if (/^#{1,3}\s+/.test(trimmed)) {
+          return (
+            <p key={idx} className="pt-1 text-sm font-extrabold">
+              {renderInline(trimmed.replace(/^#{1,3}\s+/, ""))}
+            </p>
+          );
+        }
+        if (/^[-•*]\s+/.test(trimmed)) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5">
+              <span className="mt-0.5 text-brand" aria-hidden>
+                •
+              </span>
+              <span className="flex-1">
+                {renderInline(trimmed.replace(/^[-•*]\s+/, ""))}
+              </span>
+            </div>
+          );
+        }
+        if (/^\d+\.\s+/.test(trimmed)) {
+          const m = /^(\d+\.)\s+(.*)$/.exec(trimmed);
+          if (m) {
+            return (
+              <div key={idx} className="flex items-start gap-1.5">
+                <span className="shrink-0 font-bold text-brand tabular-nums">
+                  {m[1]}
+                </span>
+                <span className="flex-1">{renderInline(m[2])}</span>
+              </div>
+            );
+          }
+        }
+        return <p key={idx}>{renderInline(line)}</p>;
+      })}
+    </div>
+  );
+}
 
 export function ChatClient({
   initialTurns = [],
@@ -148,16 +225,35 @@ export function ChatClient({
     <div className="flex min-h-[calc(100dvh-8rem)] flex-col">
       <div className="flex-1 space-y-3 overflow-y-auto pb-3">
         {!turns.length ? (
-          <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-muted">
-            자산 질문도 하고, 말로 바로 기록할 수 있어요.
-            <br />
-            예: 「지금 순자산이 어때?」
-            <br />
-            「하나은행 정기예금 1천만원 3.5% 등록해줘」
-            <br />
-            「아파트 시세 8억 5천으로 수정해줘」
+          <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 shadow-soft">
+            <div>
+              <p className="text-base font-extrabold tracking-tight text-ink">
+                무엇을 도와드릴까요?
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                자산 현황을 물어보거나 말로 바로 예적금·부동산·매매를 기록할 수
+                있어요.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => sendMessage(prompt)}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/80 px-3.5 py-2.5 text-left text-xs font-bold text-ink transition active:scale-[0.98] hover:border-brand/50"
+                >
+                  <span>{prompt}</span>
+                  <span className="text-brand" aria-hidden>
+                    →
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
+
         {turns.map((t, i) => {
           const drafts = t.proposedRecords || [];
           const pendingDrafts = drafts.filter((d) => {
@@ -170,13 +266,17 @@ export function ChatClient({
                 className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   t.role === "user"
                     ? "ml-8 bg-brand text-white"
-                    : "mr-8 border border-line bg-surface"
+                    : "mr-6 border border-line bg-surface text-ink"
                 }`}
               >
                 <div className="mb-1 text-[11px] font-bold opacity-70">
                   {t.role === "user" ? speakerName : "부자뚱"}
                 </div>
-                <div className="whitespace-pre-wrap">{t.content}</div>
+                {t.role === "model" ? (
+                  <ChatMarkdown content={t.content} />
+                ) : (
+                  <div className="whitespace-pre-wrap">{t.content}</div>
+                )}
                 {t.sources?.length ? (
                   <ul className="mt-3 space-y-1 border-t border-line/80 pt-2 text-[11px] text-muted">
                     {t.sources.slice(0, 3).map((s) => (
@@ -223,7 +323,7 @@ export function ChatClient({
                         key={d.draft_id}
                         className={`rounded-2xl border bg-surface p-4 shadow-soft ${
                           d.destructive
-                            ? "border-rose-200"
+                            ? "border-rose-300 dark:border-rose-500/40"
                             : isSaved
                               ? "border-brand/40"
                               : "border-line"
@@ -233,7 +333,7 @@ export function ChatClient({
                           <span
                             className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
                               d.destructive
-                                ? "bg-rose-50 text-up"
+                                ? "bg-rose-500/10 text-up"
                                 : "bg-brand-soft text-brand-dark"
                             }`}
                           >
@@ -264,7 +364,7 @@ export function ChatClient({
                                 <dt className="shrink-0 font-semibold text-muted">
                                   {row.label}
                                 </dt>
-                                <dd className="text-right font-bold text-ink">
+                                <dd className="text-right font-bold text-ink tabular-nums">
                                   {row.value}
                                 </dd>
                               </div>
@@ -279,7 +379,7 @@ export function ChatClient({
                         ) : null}
 
                         {st.state === "error" && st.message ? (
-                          <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-up">
+                          <p className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-bold text-up">
                             {st.message}
                           </p>
                         ) : null}
@@ -318,8 +418,9 @@ export function ChatClient({
             </div>
           );
         })}
+
         {followups.length ? (
-          <div className="mr-8 space-y-2">
+          <div className="mr-6 space-y-2">
             <p className="px-1 text-[11px] font-bold text-muted">이어서 물어보기</p>
             <div className="flex flex-col gap-2">
               {followups.map((q) => (
@@ -336,15 +437,27 @@ export function ChatClient({
             </div>
           </div>
         ) : null}
+
         {pending ? (
-          <p className="text-center text-xs font-semibold text-brand">
-            {lightPending
-              ? "답변 및 기록 초안 정리 중…"
-              : "시세 확인 후 짧은 답변 생성 중…"}
-          </p>
+          <div className="mr-12 rounded-2xl border border-line bg-surface px-4 py-3">
+            <div className="mb-1 text-[11px] font-bold text-muted">부자뚱</div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-brand">
+              <span className="inline-flex gap-1" aria-hidden>
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand [animation-delay:-0.2s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand [animation-delay:-0.1s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand" />
+              </span>
+              <span>
+                {lightPending
+                  ? "답변 및 기록 초안 정리 중…"
+                  : "시세 확인 후 답변 생성 중…"}
+              </span>
+            </div>
+          </div>
         ) : null}
+
         {error ? (
-          <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-up">
+          <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-sm font-semibold text-up">
             {error}
           </p>
         ) : null}
@@ -374,13 +487,13 @@ export function ChatClient({
             autoComplete="off"
             autoCorrect="off"
             aria-label="채팅 메시지"
-            className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base font-semibold outline-none focus:border-brand disabled:opacity-60"
+            className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base font-semibold text-ink placeholder:font-normal placeholder:text-muted outline-none focus:border-brand disabled:opacity-60"
           />
           <button
             type="button"
             onClick={send}
             disabled={pending || !input.trim()}
-            className="shrink-0 rounded-xl bg-brand px-4 text-base font-extrabold text-white disabled:opacity-60"
+            className="shrink-0 rounded-xl bg-brand px-4 text-base font-extrabold text-white transition active:scale-95 disabled:opacity-50"
           >
             전송
           </button>

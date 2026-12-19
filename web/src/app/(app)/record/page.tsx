@@ -44,36 +44,43 @@ export default async function RecordPage({
   const sp = await searchParams;
   const tab = (TABS.some((t) => t.id === sp.tab) ? sp.tab : "account") as TabId;
 
-  const { accounts, otherAssets, deposits } = await loadPortfolioSnapshot();
-  const debts = await loadDebtsFull();
+  const [snap, debts] = await Promise.all([
+    loadPortfolioSnapshot(
+      {},
+      { includeSnaps: false, includeAlerts: false, includeRealized: false }
+    ),
+    tab === "debt" ? loadDebtsFull() : Promise.resolve([]),
+  ]);
+  const { accounts, otherAssets, deposits } = snap;
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-extrabold tracking-tight">기록</h1>
-        <p className="mt-1 text-sm text-muted">
-          증권 동기화 · 계좌 · 예적금 · 부동산은{" "}
-          <Link href="/record?tab=wealth" className="font-semibold text-brand">
-            부동산·기타
-          </Link>
-          · OCR은{" "}
-          <Link href="/ocr" className="font-semibold text-brand">
-            /ocr
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-2">
+        <p className="text-xs text-muted">
+          자동 동기화 또는 수기 입력 · 캡처 인식은{" "}
+          <Link href="/ocr" className="font-bold text-brand">
+            OCR 등록 ›
           </Link>
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div
+        className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 no-scrollbar"
+        role="tablist"
+        aria-label="기록 항목"
+      >
         {TABS.map((t) => {
           const active = tab === t.id;
           return (
             <Link
               key={t.id}
               href={`/record?tab=${t.id}`}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              role="tab"
+              aria-selected={active}
+              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                 active
-                  ? "bg-brand text-white"
-                  : "bg-surface text-muted ring-1 ring-line"
+                  ? "bg-brand text-white shadow-sm"
+                  : "bg-surface text-muted ring-1 ring-line hover:text-ink"
               }`}
             >
               {t.label}

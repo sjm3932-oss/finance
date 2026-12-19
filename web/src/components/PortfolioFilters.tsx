@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   OWNERSHIP_KO,
@@ -16,80 +16,137 @@ const OWNER_OPTS = [
   { value: "spouse", label: OWNERSHIP_KO.spouse },
 ];
 
+export type FilterValue = {
+  own: string;
+  inst: string;
+  sub: string;
+};
+
 export function PortfolioFilters({
   accounts,
+  value,
+  onChange,
 }: {
-  accounts: Array<Pick<AccountRow, "id" | "institution" | "ownership" | "memo" | "currency">>;
+  accounts: Array<
+    Pick<AccountRow, "id" | "institution" | "ownership" | "memo" | "currency">
+  >;
+  /** Optional controlled state for instant client-side filtering (0ms). */
+  value?: FilterValue;
+  onChange?: (next: FilterValue) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [pending, start] = useTransition();
-  const own = params.get("own") || "전체";
-  const inst = params.get("inst") || "전체";
-  const sub = params.get("sub") || "전체";
+  const [openInst, setOpenInst] = useState(false);
+
+  const own = value ? value.own || "전체" : params.get("own") || "전체";
+  const inst = value ? value.inst || "전체" : params.get("inst") || "전체";
+  const sub = value ? value.sub || "전체" : params.get("sub") || "전체";
 
   const childInstitutions = useMemo(
     () => institutionsForOwnership(accounts, own === "전체" ? null : own),
     [accounts, own]
   );
-  const ownLabel = OWNER_OPTS.find((o) => o.value === own)?.label || "전체";
   const childSubs = useMemo(() => {
     if (!inst || inst === "전체") return [];
-    return subsForInstitution(accounts as AccountRow[], inst, own === "전체" ? null : own);
+    return subsForInstitution(
+      accounts as AccountRow[],
+      inst,
+      own === "전체" ? null : own
+    );
   }, [accounts, inst, own]);
 
-  function navigate(nextOwn: string, nextInst: string, nextSub: string) {
+  function applyFilter(nextOwn: string, nextInst: string, nextSub: string) {
+    const cleanOwn = nextOwn || "전체";
+    const cleanInst = nextInst || "전체";
+    const cleanSub =
+      !nextSub || nextSub === "전체" || cleanInst === "전체" ? "전체" : nextSub;
+
+    if (onChange) {
+      onChange({ own: cleanOwn, inst: cleanInst, sub: cleanSub });
+      if (typeof window !== "undefined") {
+        const next = new URLSearchParams(window.location.search);
+        if (cleanOwn === "전체") next.delete("own");
+        else next.set("own", cleanOwn);
+        if (cleanInst === "전체") next.delete("inst");
+        else next.set("inst", cleanInst);
+        if (cleanSub === "전체") next.delete("sub");
+        else next.set("sub", cleanSub);
+        const q = next.toString();
+        window.history.replaceState(null, "", q ? `${pathname}?${q}` : pathname);
+      }
+      return;
+    }
+
     const next = new URLSearchParams(params.toString());
-    if (!nextOwn || nextOwn === "전체") next.delete("own");
-    else next.set("own", nextOwn);
-    if (!nextInst || nextInst === "전체") next.delete("inst");
-    else next.set("inst", nextInst);
-    if (!nextSub || nextSub === "전체" || !nextInst || nextInst === "전체") next.delete("sub");
-    else next.set("sub", nextSub);
+    if (cleanOwn === "전체") next.delete("own");
+    else next.set("own", cleanOwn);
+    if (cleanInst === "전체") next.delete("inst");
+    else next.set("inst", cleanInst);
+    if (cleanSub === "전체") next.delete("sub");
+    else next.set("sub", cleanSub);
     const q = next.toString();
     start(() => {
       router.push(q ? `${pathname}?${q}` : pathname);
     });
   }
 
-  function selectOwn(value: string) {
+  function selectOwn(nextOwn: string) {
     const children = institutionsForOwnership(
       accounts,
-      value === "전체" ? null : value
+      nextOwn === "전체" ? null : nextOwn
     );
     const nextInst =
       inst !== "전체" && children.includes(inst) ? inst : "전체";
     const nextSubs =
       nextInst !== "전체"
-        ? subsForInstitution(accounts as AccountRow[], nextInst, value === "전체" ? null : value)
+        ? subsForInstitution(
+            accounts as AccountRow[],
+            nextInst,
+            nextOwn === "전체" ? null : nextOwn
+          )
         : [];
     const nextSub =
       sub !== "전체" && nextSubs.some((s) => s.key === sub) ? sub : "전체";
-    navigate(value, nextInst, nextSub);
+    applyFilter(nextOwn, nextInst, nextSub);
   }
 
   function selectInst(name: string) {
     const nextSubs =
       name !== "전체"
-        ? subsForInstitution(accounts as AccountRow[], name, own === "전체" ? null : own)
+        ? subsForInstitution(
+            accounts as AccountRow[],
+            name,
+            own === "전체" ? null : own
+          )
         : [];
     const nextSub =
       sub !== "전체" && nextSubs.some((s) => s.key === sub) ? sub : "전체";
-    navigate(own, name, nextSub);
+    applyFilter(own, name, nextSub);
+    if (nextSubs.length <= 1) setOpenInst(false);
   }
 
   const instOpts = ["전체", ...childInstitutions];
   const showSubs = inst !== "전체" && childSubs.length > 1;
+  const activeSubLabel =
+    sub !== "전체" ? childSubs.find((s) => s.key === sub)?.label || sub : null;
+  const instSummary =
+    inst === "전체"
+      ? "금융기관"
+      : activeSubLabel
+        ? `${inst} · ${activeSubLabel}`
+        : inst;
+  const hasAnyFilter = own !== "전체" || inst !== "전체";
 
   return (
     <div className={`space-y-2 ${pending ? "opacity-70" : ""}`}>
-      {pending ? (
-        <p className="text-[11px] font-semibold text-brand">필터 적용 중…</p>
-      ) : null}
-      <div>
-        <p className="mb-1.5 text-[11px] font-semibold text-muted">소유</p>
-        <div className="flex flex-wrap gap-1.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+        <div
+          className="inline-flex shrink-0 items-center rounded-xl bg-surface p-1 ring-1 ring-line"
+          role="group"
+          aria-label="소유 필터"
+        >
           {OWNER_OPTS.map((o) => {
             const active = own === o.value;
             return (
@@ -99,10 +156,10 @@ export function PortfolioFilters({
                 disabled={pending}
                 aria-pressed={active}
                 onClick={() => selectOwn(o.value)}
-                className={`min-h-9 rounded-lg px-3 py-2 text-xs font-bold transition disabled:cursor-wait ${
+                className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-bold transition disabled:cursor-wait ${
                   active
-                    ? "bg-brand text-white"
-                    : "bg-surface text-muted ring-1 ring-line"
+                    ? "bg-brand text-white shadow-sm"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 {o.label}
@@ -110,70 +167,131 @@ export function PortfolioFilters({
             );
           })}
         </div>
+
+        {childInstitutions.length > 0 ? (
+          <button
+            type="button"
+            disabled={pending}
+            aria-expanded={openInst}
+            onClick={() => setOpenInst((v) => !v)}
+            className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              inst !== "전체"
+                ? "bg-ink text-surface"
+                : "bg-surface text-muted ring-1 ring-line hover:text-ink"
+            }`}
+          >
+            <span className="max-w-[9rem] truncate">{instSummary}</span>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden
+              className={`shrink-0 transition-transform ${openInst ? "rotate-180" : ""}`}
+            >
+              <path
+                d="M6 9l6 6 6-6"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        ) : null}
+
+        {hasAnyFilter ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setOpenInst(false);
+              applyFilter("전체", "전체", "전체");
+            }}
+            className="inline-flex min-h-10 shrink-0 items-center rounded-xl px-2.5 py-1.5 text-xs font-bold text-muted hover:text-ink"
+          >
+            초기화
+          </button>
+        ) : null}
       </div>
-      <div className="border-l-2 border-line pl-3">
-        <p className="mb-1.5 text-[11px] font-semibold text-muted">
-          {own === "전체" ? "금융기관" : `${ownLabel} · 금융기관`}
-        </p>
-        {childInstitutions.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {instOpts.map((name) => {
-              const active = inst === name;
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  disabled={pending}
-                  aria-pressed={active}
-                  onClick={() => selectInst(name)}
-                  className={`min-h-9 rounded-lg px-3 py-2 text-xs font-bold transition disabled:cursor-wait ${
-                    active
-                      ? "bg-ink text-white"
-                      : "bg-surface text-muted ring-1 ring-line"
-                  }`}
-                >
-                  {name}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-[11px] text-muted">
-            등록된 금융기관이 없습니다.
-          </p>
-        )}
-        {showSubs ? (
-          <div className="mt-2 border-l-2 border-line pl-3">
-            <p className="mb-1.5 text-[11px] font-semibold text-muted">
-              {inst} · 계좌
-            </p>
+
+      {pending ? (
+        <p className="text-[11px] font-semibold text-brand">필터 적용 중…</p>
+      ) : null}
+
+      {openInst && childInstitutions.length > 0 ? (
+        <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-soft">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <p className="text-[11px] font-bold text-muted">금융기관 선택</p>
+              <button
+                type="button"
+                onClick={() => setOpenInst(false)}
+                className="text-[11px] font-bold text-brand"
+              >
+                닫기
+              </button>
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {[{ key: "전체", label: "전체" }, ...childSubs].map((s) => {
-                const active = sub === s.key;
+              {instOpts.map((name) => {
+                const active = inst === name;
                 return (
                   <button
-                    key={s.key}
+                    key={name}
                     type="button"
                     disabled={pending}
                     aria-pressed={active}
-                    onClick={() => navigate(own, inst, s.key)}
-                    className={`min-h-9 rounded-lg px-3 py-2 text-xs font-bold transition disabled:cursor-wait ${
+                    onClick={() => selectInst(name)}
+                    className={`min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                       active
-                        ? "bg-brand text-white"
-                        : "bg-surface text-muted ring-1 ring-line"
+                        ? "bg-ink text-surface"
+                        : "bg-canvas text-muted ring-1 ring-line hover:text-ink"
                     }`}
                   >
-                    {s.label}
+                    {name}
                   </button>
                 );
               })}
             </div>
           </div>
-        ) : null}
-      </div>
+
+          {showSubs ? (
+            <div className="border-t border-line pt-2.5">
+              <p className="mb-1.5 text-[11px] font-bold text-muted">
+                {inst} · 세부 계좌
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[{ key: "전체", label: "전체" }, ...childSubs].map((s) => {
+                  const active = sub === s.key;
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      disabled={pending}
+                      aria-pressed={active}
+                      onClick={() => {
+                        applyFilter(own, inst, s.key);
+                        setOpenInst(false);
+                      }}
+                      className={`min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? "bg-brand text-white"
+                          : "bg-canvas text-muted ring-1 ring-line hover:text-ink"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {inst !== "전체" ? (
         <p className="text-[11px] text-muted">
-          계좌 필터 중에는 기타자산·부채가 순자산에서 제외됩니다.
+          계좌 필터 중에는 기타자산·예적금·부채가 순자산에서 제외됩니다.
         </p>
       ) : null}
     </div>

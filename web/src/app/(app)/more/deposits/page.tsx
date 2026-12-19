@@ -12,11 +12,14 @@ export default async function DepositsPage({
   searchParams: Promise<{ own?: string; inst?: string; sub?: string }>;
 }) {
   const sp = await searchParams;
-  const { deposits, accounts } = await loadPortfolioSnapshot({
-    ownership: sp.own,
-    institution: sp.inst,
-    sub: sp.sub,
-  });
+  const { deposits, accounts } = await loadPortfolioSnapshot(
+    {
+      ownership: sp.own,
+      institution: sp.inst,
+      sub: sp.sub,
+    },
+    { includeSnaps: false, includeAlerts: false, includeRealized: false }
+  );
 
   return (
     <div className="space-y-5">

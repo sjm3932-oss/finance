@@ -1,19 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { buildTreemapLeaves, returnColor, type TreemapLeaf } from "@/lib/insights";
 import type { LiveHolding } from "@/lib/portfolio";
 import { fmtKrw, fmtPctArrow } from "@/lib/money";
+import { SignedPct } from "@/components/SignedValue";
 
 function layoutStrip(
   leaves: TreemapLeaf[],
   width: number,
   height: number
 ): Array<TreemapLeaf & { x: number; y: number; w: number; h: number }> {
-  const total = leaves.reduce((s, l) => s + l.value, 0) || 1;
   const out: Array<TreemapLeaf & { x: number; y: number; w: number; h: number }> =
     [];
-  // Two-row strip: big items on top row, rest bottom
   const topN = Math.min(4, leaves.length);
   const top = leaves.slice(0, topN);
   const bottom = leaves.slice(topN);
@@ -35,16 +35,25 @@ function layoutStrip(
       x += w;
     }
   }
-  void total;
   return out;
 }
 
 export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
   const [mode, setMode] = useState<"ticker" | "region" | "account">("ticker");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const leaves = useMemo(() => buildTreemapLeaves(live, mode), [live, mode]);
+  const totalValue = useMemo(
+    () => leaves.reduce((s, l) => s + l.value, 0),
+    [leaves]
+  );
   const W = 360;
-  const H = 220;
+  const H = 210;
   const laid = useMemo(() => layoutStrip(leaves, W, H), [leaves]);
+
+  const selected = useMemo(
+    () => leaves.find((l) => l.id === selectedId) || null,
+    [leaves, selectedId]
+  );
 
   if (!leaves.length) {
     return (
@@ -60,7 +69,9 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
       <div className="flex items-end justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold tracking-tight">자산 배분 트리맵</h2>
-          <p className="mt-0.5 text-xs text-muted">크기=평가액 · 색=수익률</p>
+          <p className="mt-0.5 text-xs text-muted">
+            크기=평가액 · 색=수익률 · 블록 탭으로 상세
+          </p>
         </div>
         <div className="flex gap-1">
           {(
@@ -73,9 +84,14 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
             <button
               key={id}
               type="button"
-              onClick={() => setMode(id)}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
-                mode === id ? "bg-brand text-white" : "bg-canvas text-muted"
+              onClick={() => {
+                setMode(id);
+                setSelectedId(null);
+              }}
+              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                mode === id
+                  ? "bg-brand text-white"
+                  : "bg-canvas text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -83,25 +99,38 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
           ))}
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full overflow-hidden rounded-xl">
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="mt-3 w-full overflow-hidden rounded-xl"
+        role="img"
+        aria-label="자산 배분 트리맵"
+      >
         {laid.map((n) => {
           const fill = returnColor(n.return_pct);
-          const showLabel = n.w > 42 && n.h > 28;
+          const isSelected = selected?.id === n.id;
+          const showLabel = n.w > 44 && n.h > 28;
           return (
-            <g key={n.id}>
+            <g
+              key={n.id}
+              onClick={() => setSelectedId(isSelected ? null : n.id)}
+              className="cursor-pointer"
+            >
               <rect
-                x={n.x + 1}
-                y={n.y + 1}
-                width={Math.max(n.w - 2, 0)}
-                height={Math.max(n.h - 2, 0)}
+                x={n.x + 1.5}
+                y={n.y + 1.5}
+                width={Math.max(n.w - 3, 0)}
+                height={Math.max(n.h - 3, 0)}
                 fill={fill}
-                opacity={0.85}
+                opacity={selected && !isSelected ? 0.55 : 0.88}
+                stroke={isSelected ? "var(--ink)" : "transparent"}
+                strokeWidth={isSelected ? 2 : 0}
                 rx={6}
               />
               {showLabel ? (
                 <text
                   x={n.x + 8}
-                  y={n.y + 18}
+                  y={n.y + 19}
                   fill="#fff"
                   fontSize="11"
                   fontWeight="700"
@@ -112,11 +141,11 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
               {showLabel && n.h > 44 ? (
                 <text
                   x={n.x + 8}
-                  y={n.y + 34}
+                  y={n.y + 35}
                   fill="#fff"
                   fontSize="10"
                   fontWeight="600"
-                  opacity={0.9}
+                  opacity={0.92}
                 >
                   {fmtPctArrow(n.return_pct)}
                 </text>
@@ -125,9 +154,40 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
           );
         })}
       </svg>
-      <p className="mt-2 text-[11px] text-muted">
-        합계 {fmtKrw(leaves.reduce((s, l) => s + l.value, 0))} · {leaves.length}종목
-      </p>
+
+      {selected ? (
+        <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-canvas px-3 py-2.5">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-extrabold text-ink">
+              {selected.path.join(" · ")}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
+              <span className="sensitive-num font-bold text-ink">
+                {fmtKrw(selected.value)}
+              </span>
+              <span>
+                비중{" "}
+                {totalValue > 0
+                  ? `${((selected.value / totalValue) * 100).toFixed(1)}%`
+                  : "0%"}
+              </span>
+              <SignedPct value={selected.return_pct} className="text-xs" />
+            </div>
+          </div>
+          <Link
+            href={`/holdings/${encodeURIComponent(selected.ticker)}`}
+            prefetch
+            className="shrink-0 rounded-lg bg-brand px-2.5 py-1.5 text-xs font-extrabold text-white"
+          >
+            상세 ›
+          </Link>
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] text-muted tabular-nums">
+          합계 <span className="sensitive-num">{fmtKrw(totalValue)}</span> ·{" "}
+          {leaves.length}개 항목
+        </p>
+      )}
     </section>
   );
 }

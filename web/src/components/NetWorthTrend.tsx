@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { daysAgoKst } from "@/lib/dates";
-import { fmtKrw } from "@/lib/money";
+import { fmtCompactKrw, fmtKrw } from "@/lib/money";
 import type { DailySnap } from "@/lib/portfolio";
 import { DualLineChart } from "@/components/Charts";
 import { SignedAmount } from "@/components/SignedValue";
@@ -20,7 +20,9 @@ export function NetWorthTrend({
   } | null;
   title?: string;
 }) {
+  const gradId = useId();
   const [months, setMonths] = useState<number | null>(12);
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
   const points = useMemo(() => {
     let list = snaps
@@ -51,17 +53,34 @@ export function NetWorthTrend({
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(max - min, 1);
-  const w = 320;
-  const h = 96;
-  const pad = 8;
-  const coords = points.map((p, i) => {
-    const x = pad + (i * (w - pad * 2)) / Math.max(points.length - 1, 1);
-    const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
-    return `${x},${y}`;
+  const w = 340;
+  const h = 116;
+  const padX = 8;
+  const padT = 12;
+  const padB = 10;
+  const innerW = w - padX * 2;
+  const innerH = h - padT - padB;
+
+  const xy = points.map((p, i) => {
+    const x = padX + (i * innerW) / Math.max(points.length - 1, 1);
+    const y = padT + ((max - p.value) / span) * innerH;
+    return { x, y };
   });
+
+  const linePoints = xy.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const areaPath = `M ${xy[0].x.toFixed(1)} ${h - padB} L ${xy
+    .map((c) => `${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(" L ")} L ${xy[xy.length - 1].x.toFixed(1)} ${h - padB} Z`;
+
   const first = points[0];
   const last = points[points.length - 1];
-  const change = last.value - first.value;
+  const clampedIdx =
+    activeIdx != null && activeIdx >= 0 && activeIdx < points.length
+      ? activeIdx
+      : null;
+  const inspected = clampedIdx != null ? points[clampedIdx] : null;
+  const inspectedCoord = clampedIdx != null ? xy[clampedIdx] : null;
+  const change = (inspected ? inspected.value : last.value) - first.value;
 
   const indexLabel =
     benchmark?.indexKey === "nasdaq"
@@ -70,61 +89,166 @@ export function NetWorthTrend({
         ? "KOSPI"
         : "S&P 500";
 
+  function handlePointer(e: React.PointerEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const idx = Math.round(relX * (points.length - 1));
+    setActiveIdx(idx);
+  }
+
   return (
     <div className="space-y-3">
       <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <div className="flex items-end justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              {first.date} → {last.date}
+            <p className="mt-0.5 text-xs text-muted tabular-nums">
+              {inspected
+                ? `${inspected.date} 기준`
+                : `${first.date} → ${last.date}`}
             </p>
           </div>
-          <div className="text-right">
-            <SignedAmount amount={change} className="text-sm" />
+          <div className="shrink-0 text-right">
+            {inspected ? (
+              <div className="sensitive-num text-sm font-extrabold tabular-nums text-ink">
+                {fmtKrw(inspected.value)}
+              </div>
+            ) : null}
+            <SignedAmount amount={change} className={inspected ? "text-xs" : "text-sm"} />
           </div>
         </div>
-        <div className="mt-2 flex gap-1">
-          {[3, 6, 12, 36].map((m) => (
+
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="flex gap-1">
+            {[3, 6, 12, 36].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMonths(m);
+                  setActiveIdx(null);
+                }}
+                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  months === m
+                    ? "bg-brand text-white"
+                    : "bg-canvas text-muted hover:text-ink"
+                }`}
+              >
+                {m}M
+              </button>
+            ))}
             <button
-              key={m}
               type="button"
-              onClick={() => setMonths(m)}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
-                months === m ? "bg-brand text-white" : "bg-canvas text-muted"
+              onClick={() => {
+                setMonths(null);
+                setActiveIdx(null);
+              }}
+              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                months === null
+                  ? "bg-brand text-white"
+                  : "bg-canvas text-muted hover:text-ink"
               }`}
             >
-              {m}M
+              전체
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setMonths(null)}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
-              months === null ? "bg-brand text-white" : "bg-canvas text-muted"
-            }`}
-          >
-            전체
-          </button>
+          </div>
+          <span className="text-[10px] font-medium text-muted">
+            차트 터치로 일자 확인
+          </span>
         </div>
+
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="mt-3 h-24 w-full"
+          className="mt-3 h-28 w-full touch-pan-y select-none"
           role="img"
           aria-label="순자산 추이"
+          onPointerDown={handlePointer}
+          onPointerMove={(e) => {
+            if (e.buttons === 1 || e.pointerType === "mouse") {
+              handlePointer(e);
+            }
+          }}
+          onPointerLeave={() => setActiveIdx(null)}
         >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          <line
+            x1={padX}
+            x2={w - padX}
+            y1={padT}
+            y2={padT}
+            stroke="var(--line)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          <line
+            x1={padX}
+            x2={w - padX}
+            y1={padT + innerH / 2}
+            y2={padT + innerH / 2}
+            stroke="var(--line)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          <line
+            x1={padX}
+            x2={w - padX}
+            y1={h - padB}
+            y2={h - padB}
+            stroke="var(--line)"
+            strokeWidth="1"
+          />
+
+          <path d={areaPath} fill={`url(#${gradId})`} />
+
           <polyline
             fill="none"
             stroke="var(--brand)"
-            strokeWidth="2.5"
+            strokeWidth="2.4"
             strokeLinejoin="round"
             strokeLinecap="round"
-            points={coords.join(" ")}
+            points={linePoints}
           />
+
+          {inspectedCoord ? (
+            <g>
+              <line
+                x1={inspectedCoord.x}
+                x2={inspectedCoord.x}
+                y1={padT}
+                y2={h - padB}
+                stroke="var(--muted)"
+                strokeWidth="1"
+                strokeDasharray="2 2"
+              />
+              <circle
+                cx={inspectedCoord.x}
+                cy={inspectedCoord.y}
+                r="4.5"
+                fill="var(--brand)"
+                stroke="var(--surface)"
+                strokeWidth="2"
+              />
+            </g>
+          ) : (
+            <circle
+              cx={xy[xy.length - 1].x}
+              cy={xy[xy.length - 1].y}
+              r="3.2"
+              fill="var(--brand)"
+            />
+          )}
         </svg>
-        <div className="mt-1 flex justify-between text-[11px] font-semibold text-muted">
-          <span>{fmtKrw(min)}</span>
-          <span>{fmtKrw(max)}</span>
+
+        <div className="mt-1 flex justify-between text-[11px] font-semibold tabular-nums text-muted">
+          <span className="sensitive-num">최저 {fmtCompactKrw(min)}</span>
+          <span className="sensitive-num">최고 {fmtCompactKrw(max)}</span>
         </div>
       </section>
 

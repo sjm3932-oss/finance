@@ -12,21 +12,20 @@ export default async function OcrPage() {
     .order("institution");
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-extrabold tracking-tight">OCR</h1>
-        <p className="mt-1 text-sm text-muted">
-          Edge Function · Gemini Vision ·{" "}
-          <Link href="/ocr/review" className="font-semibold text-brand">
-            검토·승인
-          </Link>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted">
+          인식된 내역은 승인 후 장부에 반영됩니다.
         </p>
+        <Link
+          href="/ocr/review"
+          prefetch
+          className="shrink-0 rounded-xl bg-surface px-3 py-1.5 text-xs font-bold text-brand ring-1 ring-line"
+        >
+          검토·승인 함 ›
+        </Link>
       </div>
       <OcrUploadForm accounts={accounts || []} />
-      <p className="text-xs text-muted">
-        Supabase에 <code>ocr-parse</code> Function이 배포되어 있고{" "}
-        <code>GEMINI_API_KEY</code> secret이 있어야 합니다.
-      </p>
     </div>
   );
 }

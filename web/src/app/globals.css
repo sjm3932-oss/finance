@@ -3,16 +3,33 @@
 @tailwind utilities;
 
 :root {
-  --ink: #1a1a1a;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --canvas: #f7f8f8;
+  color-scheme: light;
+  --ink: #191f28;
+  --muted: #6b7684;
+  --line: #e5e8eb;
+  --canvas: #f2f4f6;
   --surface: #ffffff;
   --brand: #03c75a;
-  --brand-dark: #02b350;
+  --brand-dark: #02a84c;
   --brand-soft: #e8f8ef;
   --up: #e11d48;
   --down: #2563eb;
+  --background: var(--canvas);
+  --foreground: var(--ink);
+}
+
+html.dark {
+  color-scheme: dark;
+  --ink: #f3f5f7;
+  --muted: #9aa4b2;
+  --line: #272d36;
+  --canvas: #101318;
+  --surface: #181c23;
+  --brand: #05d663;
+  --brand-dark: #2ee67f;
+  --brand-soft: #0f2e1e;
+  --up: #fb4d6f;
+  --down: #5c9bff;
   --background: var(--canvas);
   --foreground: var(--ink);
 }
@@ -36,9 +53,26 @@ button {
   touch-action: manipulation;
 }
 
+.sensitive-num {
+  transition: filter 160ms ease;
+}
+
+html[data-privacy="1"] .sensitive-num {
+  filter: blur(7px);
+  user-select: none;
+  pointer-events: none;
+}
+
 @layer utilities {
   .safe-pb {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 

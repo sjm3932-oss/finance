@@ -29,7 +29,7 @@ export function SignedAmount({
   if (zeroIsFlat && n === 0) {
     return (
       <span
-        className={`font-extrabold tracking-tight tabular-nums text-ink ${className}`}
+        className={`sensitive-num font-extrabold tracking-tight tabular-nums text-ink ${className}`}
       >
         {fmtMoney(0, currency)}
       </span>
@@ -41,7 +41,7 @@ export function SignedAmount({
     kind === "flow" ? (up ? "유입" : "유출") : up ? "이익" : "손실";
   return (
     <span
-      className={`inline-flex items-baseline gap-0.5 font-extrabold tracking-tight tabular-nums ${
+      className={`sensitive-num inline-flex items-baseline gap-0.5 font-extrabold tracking-tight tabular-nums ${
         up ? "text-up" : "text-down"
       } ${className}`}
       aria-label={`${word} ${abs}`}

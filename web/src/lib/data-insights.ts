@@ -112,7 +112,8 @@ export async function loadBenchmarkSeries(
 
 export async function loadRealizedRows(
   usdkrw: number | null,
-  accountIds: string[] | null
+  accountIds: string[] | null,
+  knownHoldings?: Array<{ ticker: string; name?: string | null }>
 ): Promise<RealizedRow[]> {
   const supabase = await createClient();
   const rows: RealizedRow[] = [];
@@ -166,10 +167,14 @@ export async function loadRealizedRows(
         .eq("flow_type", "income")
         .limit(300)
     ),
-    safeSelect<{ ticker: string; name: string | null }>(
-      () => supabase.from("holdings").select("ticker,name"),
-      { label: "holdings-names" }
-    ),
+    knownHoldings
+      ? Promise.resolve(
+          knownHoldings.map((h) => ({ ticker: h.ticker, name: h.name ?? null }))
+        )
+      : safeSelect<{ ticker: string; name: string | null }>(
+          () => supabase.from("holdings").select("ticker,name"),
+          { label: "holdings-names" }
+        ),
   ]);
 
   const names = buildNameIndex([...holdingNames, ...dividendsAll]);
@@ -326,36 +331,42 @@ export async function loadAssetFlows(
 
 export async function loadTickerHistory(ticker: string, accountIds: string[] | null) {
   const supabase = await createClient();
-  let trades = await safeSelect<Record<string, unknown>>(() =>
-    supabase
-      .from("trades")
-      .select(
-        "trade_date,trade_type,price,quantity,fee,currency,realized_pnl,reason,account_id"
-      )
-      .eq("ticker", ticker)
-      .order("trade_date", { ascending: false })
-      .limit(200)
-  );
-  let dividends = await safeSelect<DividendRow>(() =>
-    supabase
-      .from("dividends")
-      .select("pay_date,ticker,name,amount,currency,account_id,memo")
-      .eq("ticker", ticker)
-      .order("pay_date", { ascending: false })
-      .limit(200)
-  );
-  let snaps = await safeSelect<{
-    snapshot_date: string;
-    market_value_krw: number | null;
-    account_id: string;
-  }>(() =>
-    supabase
-      .from("holding_daily_snapshots")
-      .select("snapshot_date,market_value_krw,account_id")
-      .eq("ticker", ticker)
-      .order("snapshot_date")
-      .limit(365)
-  );
+  const [tradesRaw, dividendsRaw, snapsRaw] = await Promise.all([
+    safeSelect<Record<string, unknown>>(() =>
+      supabase
+        .from("trades")
+        .select(
+          "trade_date,trade_type,price,quantity,fee,currency,realized_pnl,reason,account_id"
+        )
+        .eq("ticker", ticker)
+        .order("trade_date", { ascending: false })
+        .limit(200)
+    ),
+    safeSelect<DividendRow>(() =>
+      supabase
+        .from("dividends")
+        .select("pay_date,ticker,name,amount,currency,account_id,memo")
+        .eq("ticker", ticker)
+        .order("pay_date", { ascending: false })
+        .limit(200)
+    ),
+    safeSelect<{
+      snapshot_date: string;
+      market_value_krw: number | null;
+      account_id: string;
+    }>(() =>
+      supabase
+        .from("holding_daily_snapshots")
+        .select("snapshot_date,market_value_krw,account_id")
+        .eq("ticker", ticker)
+        .order("snapshot_date")
+        .limit(365)
+    ),
+  ]);
+
+  let trades = tradesRaw;
+  let dividends = dividendsRaw;
+  let snaps = snapsRaw;
 
   if (accountIds) {
     trades = trades.filter((t) =>

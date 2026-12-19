@@ -48,11 +48,14 @@ export default async function PnlPage({
         ? "dividend"
         : "unrealized";
 
-  const { accounts, byTicker: liveByTicker, usdkrw } = await loadPortfolioSnapshot({
-    ownership: sp.own,
-    institution: sp.inst,
-    sub: sp.sub,
-  });
+  const { accounts, byTicker: liveByTicker, usdkrw } = await loadPortfolioSnapshot(
+    {
+      ownership: sp.own,
+      institution: sp.inst,
+      sub: sp.sub,
+    },
+    { includeSnaps: false, includeAlerts: false, includeRealized: false }
+  );
 
   const own =
     sp.own && ["joint", "mine", "spouse"].includes(sp.own) ? sp.own : null;
@@ -67,8 +70,21 @@ export default async function PnlPage({
   const accountIds = instIds ?? (own ? scopedAccounts.map((a) => a.id) : null);
 
   const [realized, div] = await Promise.all([
-    loadRealizedRows(usdkrw, accountIds),
-    loadDividendInsights(usdkrw, accountIds),
+    tab === "realized"
+      ? loadRealizedRows(usdkrw, accountIds, liveByTicker)
+      : Promise.resolve([]),
+    tab === "dividend"
+      ? loadDividendInsights(usdkrw, accountIds)
+      : Promise.resolve({
+          rows: [],
+          stats: {
+            month_krw: 0,
+            ytd_krw: 0,
+            avg_month_krw: 0,
+            expected_krw: 0,
+            monthly: [],
+          },
+        }),
   ]);
 
   const totalValue = liveByTicker.reduce((s, r) => s + r.value_krw, 0);

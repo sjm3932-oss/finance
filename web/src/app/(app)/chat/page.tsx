@@ -1,14 +1,11 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { ChatClient } from "@/components/ChatClient";
 import { displayNameFromUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChatPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [user, supabase] = await Promise.all([getCurrentUser(), createClient()]);
   const speakerName = displayNameFromUser(user || {});
 
   const { data: logs } = await supabase

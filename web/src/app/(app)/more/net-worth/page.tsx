@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { NetWorthHero } from "@/components/NetWorthHero";
+import { AllocationTreemap } from "@/components/AllocationTreemap";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { CashAccountsPanel } from "@/components/CashAccountsPanel";
 import { DepositsPanel } from "@/components/DepositsPanel";
@@ -18,16 +19,20 @@ export default async function NetWorthPage({
   const sp = await searchParams;
   const {
     nw,
+    live,
     returnPct,
     accounts,
     cashAccounts,
     otherAssets,
     deposits,
-  } = await loadPortfolioSnapshot({
-    ownership: sp.own,
-    institution: sp.inst,
-    sub: sp.sub,
-  });
+  } = await loadPortfolioSnapshot(
+    {
+      ownership: sp.own,
+      institution: sp.inst,
+      sub: sp.sub,
+    },
+    { includeSnaps: false, includeAlerts: false, includeRealized: false }
+  );
 
   return (
     <div className="space-y-5">
@@ -43,6 +48,8 @@ export default async function NetWorthPage({
       </Suspense>
 
       <NetWorthHero nw={nw} returnPct={returnPct} />
+
+      {live.length > 0 ? <AllocationTreemap live={live} /> : null}
 
       <section className="space-y-3">
         <h2 className="text-base font-extrabold tracking-tight">현금 · 증권 예수금</h2>
