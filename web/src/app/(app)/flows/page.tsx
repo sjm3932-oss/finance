@@ -5,7 +5,7 @@ import { FlowAmount } from "@/components/SignedValue";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import { loadAssetFlows } from "@/lib/data-insights";
 import { accountIdsForInstitution } from "@/lib/portfolio";
-import { FLOW_KIND_KO, aggregateByMonth } from "@/lib/insights";
+import { FLOW_KIND_KO, aggregateByMonth, toKrwAmount } from "@/lib/insights";
 import { flowDisplayName, isTickerLike, normalizeKrTicker } from "@/lib/tickers";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export default async function FlowsPage({
   searchParams: Promise<{ own?: string; inst?: string; sub?: string }>;
 }) {
   const sp = await searchParams;
-  const { accounts } = await loadPortfolioSnapshot({
+  const { accounts, usdkrw } = await loadPortfolioSnapshot({
     ownership: sp.own,
     institution: sp.inst,
     sub: sp.sub,
@@ -28,24 +28,27 @@ export default async function FlowsPage({
   );
   const flows = await loadAssetFlows(accountIds);
 
-  const inflow = flows.reduce((s, f) => s + Math.max(Number(f.amount) || 0, 0), 0);
-  const outflow = flows.reduce(
-    (s, f) => s + Math.max(-(Number(f.amount) || 0), 0),
-    0
-  );
+  const inflow = flows.reduce((s, f) => {
+    const krw = toKrwAmount(Number(f.amount) || 0, f.currency, usdkrw);
+    return s + Math.max(krw, 0);
+  }, 0);
+  const outflow = flows.reduce((s, f) => {
+    const krw = toKrwAmount(Number(f.amount) || 0, f.currency, usdkrw);
+    return s + Math.max(-krw, 0);
+  }, 0);
   const trades = flows.filter((f) => f.flow_kind === "trade").length;
 
   const byMonthIn = aggregateByMonth(
     flows.map((f) => ({
       date: String(f.event_date).slice(0, 10),
-      value: Math.max(Number(f.amount) || 0, 0),
+      value: Math.max(toKrwAmount(Number(f.amount) || 0, f.currency, usdkrw), 0),
       key: "in",
     }))
   );
   const byMonthOut = aggregateByMonth(
     flows.map((f) => ({
       date: String(f.event_date).slice(0, 10),
-      value: Math.max(-(Number(f.amount) || 0), 0),
+      value: Math.max(-toKrwAmount(Number(f.amount) || 0, f.currency, usdkrw), 0),
       key: "out",
     }))
   );
@@ -90,7 +93,7 @@ export default async function FlowsPage({
           </div>
         </div>
         <div className="rounded-2xl border border-line bg-surface px-3 py-3 shadow-soft">
-          <div className="text-[11px] font-semibold text-muted">순이동</div>
+          <div className="text-[11px] font-semibold text-muted">순유입</div>
           <div className="mt-1">
             <FlowAmount amount={inflow - outflow} signedNet />
           </div>
@@ -133,7 +136,7 @@ export default async function FlowsPage({
                 </div>
               </div>
               <div className="shrink-0">
-                <FlowAmount amount={amount} />
+                <FlowAmount amount={amount} currency={f.currency} />
               </div>
             </div>
           );
