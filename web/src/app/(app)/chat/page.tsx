@@ -32,7 +32,7 @@ export default async function ChatPage() {
       <div>
         <h1 className="text-xl font-extrabold tracking-tight">자산 챗</h1>
         <p className="mt-1 text-sm text-muted">
-          {speakerName} 님 · 투자·연금·세금·대출을 쉽게
+          {speakerName} 님 · 자산 질문 · 말로 바로 기록
         </p>
       </div>
       <ChatClient initialTurns={initialTurns} speakerName={speakerName} />

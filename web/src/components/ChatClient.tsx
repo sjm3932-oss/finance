@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { invokeEdge } from "@/lib/edge";
+import { executeAiRecord } from "@/lib/actions/ai-record";
+import type { AiRecordDraft } from "@/lib/record";
 
 type Source = { title: string; uri: string };
 type Turn = {
@@ -9,6 +12,12 @@ type Turn = {
   content: string;
   sources?: Source[];
   followups?: string[];
+  proposedRecords?: AiRecordDraft[];
+};
+
+type DraftStatus = {
+  state: "idle" | "saving" | "saved" | "cancelled" | "error";
+  message?: string;
 };
 
 export function ChatClient({
@@ -18,11 +27,13 @@ export function ChatClient({
   initialTurns?: Turn[];
   speakerName?: string;
 }) {
+  const router = useRouter();
   const [turns, setTurns] = useState<Turn[]>(initialTurns);
   const [input, setInput] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [lightPending, setLightPending] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<Record<string, DraftStatus>>({});
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,6 +56,7 @@ export function ChatClient({
           reply: string;
           sources?: Source[];
           followups?: string[];
+          proposed_records?: AiRecordDraft[];
         }>("wealth-chat", {
           message,
           history,
@@ -57,6 +69,7 @@ export function ChatClient({
             content: res.reply,
             sources: res.sources || [],
             followups: res.followups || [],
+            proposedRecords: res.proposed_records || [],
           },
         ]);
       } catch (e) {
@@ -74,6 +87,55 @@ export function ChatClient({
     });
   }
 
+  async function saveDraft(draft: AiRecordDraft) {
+    const cur = draftStatus[draft.draft_id]?.state;
+    if (cur === "saving" || cur === "saved") return;
+
+    setDraftStatus((prev) => ({
+      ...prev,
+      [draft.draft_id]: { state: "saving" },
+    }));
+    try {
+      const res = await executeAiRecord(draft);
+      if (res.ok) {
+        setDraftStatus((prev) => ({
+          ...prev,
+          [draft.draft_id]: { state: "saved", message: res.message },
+        }));
+        router.refresh();
+      } else {
+        setDraftStatus((prev) => ({
+          ...prev,
+          [draft.draft_id]: { state: "error", message: res.message },
+        }));
+      }
+    } catch (e) {
+      setDraftStatus((prev) => ({
+        ...prev,
+        [draft.draft_id]: {
+          state: "error",
+          message: e instanceof Error ? e.message : "저장에 실패했습니다.",
+        },
+      }));
+    }
+  }
+
+  async function saveAllDrafts(drafts: AiRecordDraft[]) {
+    for (const d of drafts) {
+      const st = draftStatus[d.draft_id]?.state;
+      if (st !== "saved" && st !== "cancelled" && st !== "saving") {
+        await saveDraft(d);
+      }
+    }
+  }
+
+  function cancelDraft(draftId: string) {
+    setDraftStatus((prev) => ({
+      ...prev,
+      [draftId]: { state: "cancelled" },
+    }));
+  }
+
   function send() {
     sendMessage(input);
   }
@@ -87,44 +149,175 @@ export function ChatClient({
       <div className="flex-1 space-y-3 overflow-y-auto pb-3">
         {!turns.length ? (
           <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-muted">
-            짧게 답하고, 이어서 볼 질문을 버튼으로 드려요.
+            자산 질문도 하고, 말로 바로 기록할 수 있어요.
             <br />
             예: 「지금 순자산이 어때?」
             <br />
-            「대출 이자 한 달에 얼마야?」
+            「하나은행 정기예금 1천만원 3.5% 등록해줘」
+            <br />
+            「아파트 시세 8억 5천으로 수정해줘」
           </div>
         ) : null}
-        {turns.map((t, i) => (
-          <div
-            key={i}
-            className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-              t.role === "user"
-                ? "ml-8 bg-brand text-white"
-                : "mr-8 border border-line bg-surface"
-            }`}
-          >
-            <div className="mb-1 text-[11px] font-bold opacity-70">
-              {t.role === "user" ? speakerName : "부자뚱"}
+        {turns.map((t, i) => {
+          const drafts = t.proposedRecords || [];
+          const pendingDrafts = drafts.filter((d) => {
+            const st = draftStatus[d.draft_id]?.state;
+            return st !== "saved" && st !== "cancelled";
+          });
+          return (
+            <div key={i} className="space-y-2">
+              <div
+                className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  t.role === "user"
+                    ? "ml-8 bg-brand text-white"
+                    : "mr-8 border border-line bg-surface"
+                }`}
+              >
+                <div className="mb-1 text-[11px] font-bold opacity-70">
+                  {t.role === "user" ? speakerName : "부자뚱"}
+                </div>
+                <div className="whitespace-pre-wrap">{t.content}</div>
+                {t.sources?.length ? (
+                  <ul className="mt-3 space-y-1 border-t border-line/80 pt-2 text-[11px] text-muted">
+                    {t.sources.slice(0, 3).map((s) => (
+                      <li key={s.uri} className="truncate">
+                        <a
+                          href={s.uri}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-brand underline-offset-2 hover:underline"
+                        >
+                          {s.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+
+              {drafts.length ? (
+                <div className="mr-4 space-y-2">
+                  {pendingDrafts.length > 1 ? (
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[11px] font-bold text-muted">
+                        기록 초안 {drafts.length}건
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => saveAllDrafts(drafts)}
+                        className="text-xs font-extrabold text-brand"
+                      >
+                        모두 저장
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {drafts.map((d) => {
+                    const st = draftStatus[d.draft_id] || { state: "idle" };
+                    const isSaving = st.state === "saving";
+                    const isSaved = st.state === "saved";
+                    const isCancelled = st.state === "cancelled";
+
+                    return (
+                      <div
+                        key={d.draft_id}
+                        className={`rounded-2xl border bg-surface p-4 shadow-soft ${
+                          d.destructive
+                            ? "border-rose-200"
+                            : isSaved
+                              ? "border-brand/40"
+                              : "border-line"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
+                              d.destructive
+                                ? "bg-rose-50 text-up"
+                                : "bg-brand-soft text-brand-dark"
+                            }`}
+                          >
+                            {d.badge}
+                          </span>
+                          {isSaved ? (
+                            <span className="text-xs font-extrabold text-brand">
+                              저장 완료
+                            </span>
+                          ) : isCancelled ? (
+                            <span className="text-xs font-bold text-muted">
+                              취소됨
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-2 text-sm font-extrabold tracking-tight text-ink">
+                          {d.title}
+                        </div>
+
+                        {d.details.length ? (
+                          <dl className="mt-2.5 space-y-1 border-t border-line/80 pt-2.5 text-xs">
+                            {d.details.map((row, idx) => (
+                              <div
+                                key={`${row.label}-${idx}`}
+                                className="flex items-start justify-between gap-3"
+                              >
+                                <dt className="shrink-0 font-semibold text-muted">
+                                  {row.label}
+                                </dt>
+                                <dd className="text-right font-bold text-ink">
+                                  {row.value}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : null}
+
+                        {st.state === "saved" && st.message ? (
+                          <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-xs font-bold text-brand-dark">
+                            {st.message}
+                          </p>
+                        ) : null}
+
+                        {st.state === "error" && st.message ? (
+                          <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-up">
+                            {st.message}
+                          </p>
+                        ) : null}
+
+                        {!isSaved && !isCancelled ? (
+                          <div className="mt-3 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => saveDraft(d)}
+                              className={`flex-1 rounded-xl px-3 py-2.5 text-xs font-extrabold text-white transition active:scale-[0.98] disabled:opacity-60 ${
+                                d.destructive ? "bg-up" : "bg-brand"
+                              }`}
+                            >
+                              {isSaving
+                                ? "반영 중…"
+                                : d.destructive
+                                  ? "삭제 확인"
+                                  : "저장하기"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => cancelDraft(d.draft_id)}
+                              className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs font-bold text-muted transition active:scale-[0.98] disabled:opacity-60"
+                            >
+                              취소
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
-            <div className="whitespace-pre-wrap">{t.content}</div>
-            {t.sources?.length ? (
-              <ul className="mt-3 space-y-1 border-t border-line/80 pt-2 text-[11px] text-muted">
-                {t.sources.slice(0, 3).map((s) => (
-                  <li key={s.uri} className="truncate">
-                    <a
-                      href={s.uri}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-semibold text-brand underline-offset-2 hover:underline"
-                    >
-                      {s.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ))}
+          );
+        })}
         {followups.length ? (
           <div className="mr-8 space-y-2">
             <p className="px-1 text-[11px] font-bold text-muted">이어서 물어보기</p>
@@ -146,7 +339,7 @@ export function ChatClient({
         {pending ? (
           <p className="text-center text-xs font-semibold text-brand">
             {lightPending
-              ? "짧게 이어서 답변 중…"
+              ? "답변 및 기록 초안 정리 중…"
               : "시세 확인 후 짧은 답변 생성 중…"}
           </p>
         ) : null}
@@ -175,7 +368,7 @@ export function ChatClient({
                 send();
               }
             }}
-            placeholder="짧게 물어보세요"
+            placeholder="질문하거나 기록을 지시해 보세요"
             disabled={pending}
             enterKeyHint="send"
             autoComplete="off"

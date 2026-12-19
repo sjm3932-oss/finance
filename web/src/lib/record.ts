@@ -73,3 +73,27 @@ export function splitMonthlyPayment(
 }
 
 export type ActionResult = { ok: true; message: string } | { ok: false; message: string };
+
+export type AiRecordActionType =
+  | "create_deposit"
+  | "update_deposit"
+  | "delete_deposit"
+  | "create_other_asset"
+  | "update_other_asset"
+  | "delete_other_asset"
+  | "create_debt"
+  | "change_debt_rate"
+  | "record_debt_payment"
+  | "adjust_debt"
+  | "create_dividend"
+  | "create_account";
+
+export type AiRecordDraft = {
+  draft_id: string;
+  action: AiRecordActionType;
+  badge: string;
+  destructive?: boolean;
+  title: string;
+  details: Array<{ label: string; value: string }>;
+  payload: Record<string, string>;
+};

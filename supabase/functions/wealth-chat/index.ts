@@ -43,7 +43,15 @@ FOLLOWUPS:
 - …
 - …
 
-다룰 수 있는 주제: 보유·순자산·손익·배당·환율·연금·보험·예적금·세금·대출·시장 지표·기초 개념.
+다룰 수 있는 주제: 보유·순자산·손익·배당·환율·연금·보험·예적금·세금·대출·시장 지표·기초 개념 및 자산 기록 도우미.
+
+기록 도우미 (중요):
+- 사용자가 예적금·기타자산(부동산·연금·보험·암호화폐)·부채(등록·금리변경·상환·추가차입)·수기 배당·계좌의 추가·수정·삭제를 지시하면 \`propose_wealth_records\` 도구를 호출해 확인 초안 카드를 만드세요.
+- 소유자 코드: 정명 = "mine", 지수 = "spouse", 공동 = "joint". 사용자가 "내 명의/내 거"라고 하면 지금 대화 중인 ${speaker} 기준으로 매핑하세요.
+- 금액은 원 단위 정수(KRW)로 변환하세요(예: 1억 2천 → 120000000, 월 50만 원 → 500000). 날짜는 \`WEALTH_CONTEXT.today_kst\` 기준으로 \`YYYY-MM-DD\`로 변환하세요.
+- 기존 항목 수정·삭제·상환·금리변경 시 반드시 \`WEALTH_CONTEXT.editable_records\`의 정확한 \`id\`를 쓰세요. 대상이 모호하거나 필수 값(예: 적금 가입일·만기일, 상환 금액 등)이 빠졌으면 추측하지 말고 짧게 되물어보세요.
+- 토스·한투 보유 주식 수량과 증권 예수금은 자동 동기화 대상이므로 기록 도구를 호출하지 말고 동기화 메뉴를 안내하세요.
+- 초안 생성에 성공하면 "아래 확인 카드에서 저장 버튼을 눌러 반영해 주세요."처럼 짧게 안내하세요.
 
 말투: 존댓말, 따뜻하고 차분. 이모지 금지. 공포·단정 금지.
 
@@ -918,18 +926,70 @@ async function buildContext(
     market_news = await fetchMarketNews(holding_moves);
   }
 
+  const today_kst = new Date(Date.now() + 9 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
+  const editable_records = {
+    accounts: (accountRows as Array<Record<string, unknown>>).map((a) => ({
+      id: a.id,
+      institution: a.institution,
+      account_type: a.account_type,
+      currency: a.currency,
+      ownership: a.ownership,
+    })),
+    deposits: depositRows.map((d) => ({
+      id: d.id,
+      institution: d.institution,
+      name: d.name,
+      deposit_kind: d.deposit_kind,
+      principal: d.principal,
+      current_value: d.current_value,
+      monthly_amount: d.monthly_amount,
+      interest_rate: d.interest_rate,
+      start_date: d.start_date,
+      maturity_date: d.maturity_date,
+      balance_as_of: d.balance_as_of,
+      ownership: d.ownership,
+      memo: d.memo,
+    })),
+    other_assets: otherRows.map((o) => ({
+      id: o.id,
+      name: o.name,
+      asset_kind: o.asset_kind,
+      value_krw: o.value_krw,
+      cost_krw: o.cost_krw,
+      ownership: o.ownership,
+      memo: o.memo,
+    })),
+    debts: debtRows.map((d) => ({
+      id: d.id,
+      lender: d.lender,
+      debt_kind: d.debt_kind,
+      principal: d.principal,
+      original_principal: d.original_principal,
+      interest_rate: d.interest_rate,
+      due_date: d.due_date,
+      ownership: d.ownership,
+      memo: d.memo,
+    })),
+  };
+
   const ctx = {
+    today_kst,
     speaker: {
       name: speaker.name,
       email: speaker.email,
       address_as: `${speaker.name} 님`,
+      ownership_code: speaker.name === "정명" ? "mine" : speaker.name === "지수" ? "spouse" : "joint",
     },
     couple: {
-      정명: "sjm3932@gmail.com",
-      지수: "teruterujisoo@gmail.com",
+      정명: { email: "sjm3932@gmail.com", ownership: "mine" },
+      지수: { email: "teruterujisoo@gmail.com", ownership: "spouse" },
     },
     mode: light ? "light" : "full",
     household_summary,
+    editable_records,
     holdings: enriched,
     holding_moves,
     accounts: accountRows,
@@ -987,7 +1047,632 @@ async function buildContext(
   const cap = light ? 12000 : 16000;
   let text = JSON.stringify(ctx);
   if (text.length > cap) text = text.slice(0, cap) + "…(truncated)";
-  return { ctx, text };
+  return {
+    ctx,
+    text,
+    recordContext: {
+      todayKst: today_kst,
+      speakerOwnership:
+        speaker.name === "정명"
+          ? "mine"
+          : speaker.name === "지수"
+            ? "spouse"
+            : "joint",
+      accounts: accountRows as Array<Record<string, unknown>>,
+      deposits: depositRows,
+      otherAssets: otherRows,
+      debts: debtRows,
+    },
+  };
+}
+
+type RecordContext = {
+  todayKst: string;
+  speakerOwnership: string;
+  accounts: Array<Record<string, unknown>>;
+  deposits: Array<Record<string, unknown>>;
+  otherAssets: Array<Record<string, unknown>>;
+  debts: Array<Record<string, unknown>>;
+};
+
+type RecordActionType =
+  | "create_deposit"
+  | "update_deposit"
+  | "delete_deposit"
+  | "create_other_asset"
+  | "update_other_asset"
+  | "delete_other_asset"
+  | "create_debt"
+  | "change_debt_rate"
+  | "record_debt_payment"
+  | "adjust_debt"
+  | "create_dividend"
+  | "create_account";
+
+type RecordDraft = {
+  draft_id: string;
+  action: RecordActionType;
+  badge: string;
+  destructive?: boolean;
+  title: string;
+  details: Array<{ label: string; value: string }>;
+  payload: Record<string, string>;
+};
+
+const OWNERSHIP_LABELS: Record<string, string> = {
+  joint: "공동",
+  mine: "정명",
+  spouse: "지수",
+};
+
+const DEPOSIT_KIND_LABELS: Record<string, string> = {
+  demand: "입출금",
+  time: "정기예금",
+  installment: "적금",
+  subscription: "청약",
+  cma: "CMA",
+  other: "기타",
+};
+
+const ASSET_KIND_LABELS: Record<string, string> = {
+  real_estate: "부동산",
+  pension: "연금",
+  insurance: "보험",
+  crypto: "암호화폐",
+  other: "기타",
+};
+
+const DEBT_KIND_LABELS: Record<string, string> = {
+  mortgage: "주택담보",
+  credit: "신용대출",
+  card: "카드론",
+  student: "학자금",
+  jeonse: "전세자금",
+  other: "기타",
+};
+
+const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  brokerage: "증권",
+  bank: "은행",
+  loan: "대출",
+};
+
+function fmtKrwLabel(n: number): string {
+  return `₩${Math.round(n).toLocaleString("ko-KR")}`;
+}
+
+function fmtMoneyLabel(n: number, ccy: string): string {
+  const code = (ccy || "KRW").toUpperCase();
+  if (code === "USD") {
+    return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  }
+  return fmtKrwLabel(n);
+}
+
+function cleanStr(v: unknown): string {
+  return String(v ?? "").trim();
+}
+
+function cleanNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeOwnership(v: unknown, fallback: string): string {
+  const s = cleanStr(v).toLowerCase();
+  if (s === "mine" || s === "정명") return "mine";
+  if (s === "spouse" || s === "지수") return "spouse";
+  if (s === "joint" || s === "공동") return "joint";
+  return fallback;
+}
+
+function normalizeDateStr(v: unknown): string {
+  const s = cleanStr(v).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+}
+
+function stageProposedRecords(
+  args: Record<string, unknown>,
+  rc: RecordContext,
+  sink: RecordDraft[]
+): Record<string, unknown> {
+  const rawList = Array.isArray(args.records) ? args.records : [];
+  if (!rawList.length) {
+    return { ok: false, error: "records 배열에 최소 1건 이상의 항목이 필요합니다." };
+  }
+
+  const errors: string[] = [];
+  const stagedSummaries: string[] = [];
+
+  for (const rawItem of rawList.slice(0, 8)) {
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const item = rawItem as Record<string, unknown>;
+    const action = cleanStr(item.action) as RecordActionType;
+    const draftId = crypto.randomUUID();
+
+    if (action === "create_deposit" || action === "update_deposit") {
+      const existing =
+        action === "update_deposit"
+          ? rc.deposits.find((d) => String(d.id) === cleanStr(item.id))
+          : null;
+      if (action === "update_deposit" && !existing) {
+        errors.push(`수정할 예적금 id(${cleanStr(item.id) || "없음"})를 찾지 못했습니다.`);
+        continue;
+      }
+
+      const institution = cleanStr(item.institution) || cleanStr(existing?.institution);
+      const name = cleanStr(item.name) || cleanStr(existing?.name);
+      const deposit_kind =
+        cleanStr(item.deposit_kind) || cleanStr(existing?.deposit_kind) || "time";
+      const monthlyKind =
+        deposit_kind === "installment" || deposit_kind === "subscription";
+      const ownership = normalizeOwnership(
+        item.ownership,
+        cleanStr(existing?.ownership) || "joint"
+      );
+      const principal =
+        cleanNum(item.principal) ?? cleanNum(existing?.principal) ?? 0;
+      const monthly_amount =
+        cleanNum(item.monthly_amount) ?? cleanNum(existing?.monthly_amount) ?? 0;
+      const current_value =
+        cleanNum(item.current_value) ??
+        cleanNum(existing?.current_value) ??
+        (monthlyKind ? 0 : principal);
+      const interest_rate =
+        cleanNum(item.interest_rate) ?? cleanNum(existing?.interest_rate) ?? 0;
+      const start_date =
+        normalizeDateStr(item.start_date) || normalizeDateStr(existing?.start_date);
+      const maturity_date =
+        normalizeDateStr(item.maturity_date) || normalizeDateStr(existing?.maturity_date);
+      const balance_as_of =
+        normalizeDateStr(item.balance_as_of) ||
+        normalizeDateStr(existing?.balance_as_of) ||
+        (monthlyKind && current_value > 0 ? rc.todayKst : "");
+      const memo =
+        item.memo !== undefined ? cleanStr(item.memo) : cleanStr(existing?.memo);
+
+      if (!institution || !name) {
+        errors.push("예적금 금융기관과 상품 이름이 모두 필요합니다.");
+        continue;
+      }
+      if (!DEPOSIT_KIND_LABELS[deposit_kind]) {
+        errors.push(`알 수 없는 예적금 종류: ${deposit_kind}`);
+        continue;
+      }
+      if (monthlyKind) {
+        if (monthly_amount === 0 && !(current_value > 0)) {
+          errors.push(`${name}: 적금/청약의 월 납입액 또는 현재 잔액이 필요합니다.`);
+          continue;
+        }
+        if (monthly_amount > 0 && (!start_date || !maturity_date)) {
+          errors.push(`${name}: 월 납입 적금/청약은 가입일과 만기일이 필요합니다.`);
+          continue;
+        }
+      }
+
+      const payload: Record<string, string> = {
+        institution,
+        name,
+        deposit_kind,
+        principal: String(monthlyKind ? 0 : principal),
+        current_value: String(current_value),
+        monthly_amount: String(monthlyKind ? monthly_amount : 0),
+        interest_rate: String(interest_rate),
+        start_date,
+        maturity_date,
+        balance_as_of,
+        ownership,
+        memo,
+      };
+      if (existing) payload.id = String(existing.id);
+
+      const details: Array<{ label: string; value: string }> = [
+        { label: "종류 · 소유", value: `${DEPOSIT_KIND_LABELS[deposit_kind]} · ${OWNERSHIP_LABELS[ownership]}` },
+      ];
+      if (monthlyKind) {
+        details.push({ label: "월 납입액", value: fmtKrwLabel(monthly_amount) });
+        if (current_value > 0) {
+          details.push({
+            label: "현재 잔액",
+            value: `${fmtKrwLabel(current_value)}${balance_as_of ? ` (${balance_as_of} 기준)` : ""}`,
+          });
+        }
+      } else {
+        details.push({ label: "원금", value: fmtKrwLabel(principal) });
+        if (current_value !== principal) {
+          details.push({ label: "현재 잔액", value: fmtKrwLabel(current_value) });
+        }
+      }
+      if (interest_rate > 0) {
+        details.push({ label: "연 이자율", value: `${interest_rate}%` });
+      }
+      if (start_date || maturity_date) {
+        details.push({
+          label: "기간",
+          value: `${start_date || "미정"} ~ ${maturity_date || "미정"}`,
+        });
+      }
+      if (memo) details.push({ label: "메모", value: memo });
+
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: action === "create_deposit" ? "예적금 추가" : "예적금 수정",
+        title: `${institution} · ${name}`,
+        details,
+        payload,
+      });
+      stagedSummaries.push(`${action}: ${institution} ${name}`);
+      continue;
+    }
+
+    if (action === "delete_deposit") {
+      const existing = rc.deposits.find((d) => String(d.id) === cleanStr(item.id));
+      if (!existing) {
+        errors.push(`삭제할 예적금 id(${cleanStr(item.id) || "없음"})를 찾지 못했습니다.`);
+        continue;
+      }
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: "예적금 삭제",
+        destructive: true,
+        title: `${cleanStr(existing.institution)} · ${cleanStr(existing.name)}`,
+        details: [
+          {
+            label: "대상",
+            value: `${DEPOSIT_KIND_LABELS[cleanStr(existing.deposit_kind)] || "예적금"} · ${OWNERSHIP_LABELS[cleanStr(existing.ownership)] || "공동"}`,
+          },
+        ],
+        payload: { id: String(existing.id) },
+      });
+      stagedSummaries.push(`delete_deposit: ${cleanStr(existing.name)}`);
+      continue;
+    }
+
+    if (action === "create_other_asset" || action === "update_other_asset") {
+      const existing =
+        action === "update_other_asset"
+          ? rc.otherAssets.find((o) => String(o.id) === cleanStr(item.id))
+          : null;
+      if (action === "update_other_asset" && !existing) {
+        errors.push(`수정할 기타자산 id(${cleanStr(item.id) || "없음"})를 찾지 못했습니다.`);
+        continue;
+      }
+      const name = cleanStr(item.name) || cleanStr(existing?.name);
+      const asset_kind =
+        cleanStr(item.asset_kind) || cleanStr(existing?.asset_kind) || "other";
+      const value_krw = cleanNum(item.value_krw) ?? cleanNum(existing?.value_krw);
+      const cost_krw =
+        item.cost_krw !== undefined
+          ? cleanNum(item.cost_krw)
+          : cleanNum(existing?.cost_krw);
+      const ownership = normalizeOwnership(
+        item.ownership,
+        cleanStr(existing?.ownership) || "joint"
+      );
+      const memo =
+        item.memo !== undefined ? cleanStr(item.memo) : cleanStr(existing?.memo);
+
+      if (!name || value_krw === null || value_krw < 0) {
+        errors.push("기타자산 이름과 현재 평가액(원)이 필요합니다.");
+        continue;
+      }
+      if (!ASSET_KIND_LABELS[asset_kind]) {
+        errors.push(`알 수 없는 기타자산 종류: ${asset_kind}`);
+        continue;
+      }
+
+      const payload: Record<string, string> = {
+        name,
+        asset_kind,
+        value_krw: String(value_krw),
+        cost_krw: cost_krw !== null ? String(cost_krw) : "",
+        ownership,
+        memo,
+      };
+      if (existing) payload.id = String(existing.id);
+
+      const prevVal = cleanNum(existing?.value_krw);
+      const details: Array<{ label: string; value: string }> = [
+        { label: "종류 · 소유", value: `${ASSET_KIND_LABELS[asset_kind]} · ${OWNERSHIP_LABELS[ownership]}` },
+        {
+          label: "현재 평가액",
+          value:
+            existing && prevVal !== null && prevVal !== value_krw
+              ? `${fmtKrwLabel(prevVal)} → ${fmtKrwLabel(value_krw)}`
+              : fmtKrwLabel(value_krw),
+        },
+      ];
+      if (cost_krw !== null) {
+        details.push({ label: "매수가/원가", value: fmtKrwLabel(cost_krw) });
+      }
+      if (memo) details.push({ label: "메모", value: memo });
+
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: action === "create_other_asset" ? "기타자산 추가" : "기타자산 수정",
+        title: name,
+        details,
+        payload,
+      });
+      stagedSummaries.push(`${action}: ${name}`);
+      continue;
+    }
+
+    if (action === "delete_other_asset") {
+      const existing = rc.otherAssets.find((o) => String(o.id) === cleanStr(item.id));
+      if (!existing) {
+        errors.push(`삭제할 기타자산 id(${cleanStr(item.id) || "없음"})를 찾지 못했습니다.`);
+        continue;
+      }
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: "기타자산 삭제",
+        destructive: true,
+        title: cleanStr(existing.name),
+        details: [
+          {
+            label: "현재 평가액",
+            value: fmtKrwLabel(cleanNum(existing.value_krw) ?? 0),
+          },
+        ],
+        payload: { id: String(existing.id) },
+      });
+      stagedSummaries.push(`delete_other_asset: ${cleanStr(existing.name)}`);
+      continue;
+    }
+
+    if (action === "create_debt") {
+      const lender = cleanStr(item.lender) || cleanStr(item.name);
+      const debt_kind = cleanStr(item.debt_kind) || "other";
+      const principal = cleanNum(item.principal);
+      const original_principal = cleanNum(item.original_principal) ?? principal;
+      const interest_rate = cleanNum(item.interest_rate) ?? 0;
+      const due_date = normalizeDateStr(item.due_date);
+      const ownership = normalizeOwnership(item.ownership, "joint");
+      const memo = cleanStr(item.memo);
+      const account_id = cleanStr(item.account_id);
+
+      if (!lender || principal === null || principal < 0) {
+        errors.push("부채 이름(기관)과 잔금(원)이 필요합니다.");
+        continue;
+      }
+
+      const payload: Record<string, string> = {
+        lender,
+        debt_kind: DEBT_KIND_LABELS[debt_kind] ? debt_kind : "other",
+        principal: String(principal),
+        original_principal: String(original_principal ?? principal),
+        interest_rate: String(interest_rate),
+        due_date,
+        account_id,
+        ownership,
+        memo,
+      };
+
+      const details: Array<{ label: string; value: string }> = [
+        { label: "종류 · 소유", value: `${DEBT_KIND_LABELS[payload.debt_kind]} · ${OWNERSHIP_LABELS[ownership]}` },
+        { label: "잔금", value: fmtKrwLabel(principal) },
+        { label: "연 이자율", value: `${interest_rate}%` },
+      ];
+      if (due_date) details.push({ label: "만기일", value: due_date });
+      if (memo) details.push({ label: "메모", value: memo });
+
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: "부채 등록",
+        title: lender,
+        details,
+        payload,
+      });
+      stagedSummaries.push(`create_debt: ${lender}`);
+      continue;
+    }
+
+    if (
+      action === "change_debt_rate" ||
+      action === "record_debt_payment" ||
+      action === "adjust_debt"
+    ) {
+      const debtId = cleanStr(item.id) || cleanStr(item.debt_id);
+      const existing = rc.debts.find((d) => String(d.id) === debtId);
+      if (!existing) {
+        errors.push(`대상 부채 id(${debtId || "없음"})를 찾지 못했습니다.`);
+        continue;
+      }
+      const lender = cleanStr(existing.lender) || "부채";
+
+      if (action === "change_debt_rate") {
+        const interest_rate = cleanNum(item.interest_rate);
+        if (interest_rate === null || interest_rate < 0) {
+          errors.push("변경할 연 이자율(%)이 필요합니다.");
+          continue;
+        }
+        const effective_date = normalizeDateStr(item.effective_date) || rc.todayKst;
+        const memo = cleanStr(item.memo);
+        const prevRate = cleanNum(existing.interest_rate);
+        sink.push({
+          draft_id: draftId,
+          action,
+          badge: "대출 금리 변경",
+          title: lender,
+          details: [
+            {
+              label: "연 이자율",
+              value:
+                prevRate !== null
+                  ? `${prevRate}% → ${interest_rate}%`
+                  : `${interest_rate}%`,
+            },
+            { label: "적용일", value: effective_date },
+            ...(memo ? [{ label: "메모", value: memo }] : []),
+          ],
+          payload: {
+            debt_id: String(existing.id),
+            interest_rate: String(interest_rate),
+            effective_date,
+            memo,
+          },
+        });
+        stagedSummaries.push(`change_debt_rate: ${lender} ${interest_rate}%`);
+        continue;
+      }
+
+      if (action === "record_debt_payment") {
+        const amount = cleanNum(item.amount);
+        if (amount === null || amount <= 0) {
+          errors.push("월 원리금 납부 금액(원)이 필요합니다.");
+          continue;
+        }
+        const tx_date = normalizeDateStr(item.tx_date) || rc.todayKst;
+        const memo = cleanStr(item.memo) || "월 원리금 납부";
+        sink.push({
+          draft_id: draftId,
+          action,
+          badge: "대출 원리금 납부",
+          title: lender,
+          details: [
+            { label: "납부 금액", value: fmtKrwLabel(amount) },
+            { label: "납부일", value: tx_date },
+            { label: "현재 잔금", value: fmtKrwLabel(cleanNum(existing.principal) ?? 0) },
+            { label: "메모", value: memo },
+          ],
+          payload: {
+            debt_id: String(existing.id),
+            amount: String(amount),
+            tx_date,
+            memo,
+          },
+        });
+        stagedSummaries.push(`record_debt_payment: ${lender} ${amount}`);
+        continue;
+      }
+
+      if (action === "adjust_debt") {
+        const tx_type = cleanStr(item.tx_type) === "increase" ? "increase" : "repayment";
+        const amount = cleanNum(item.amount);
+        if (amount === null || amount <= 0) {
+          errors.push("상환/추가차입 금액(원)이 필요합니다.");
+          continue;
+        }
+        const tx_date = normalizeDateStr(item.tx_date) || rc.todayKst;
+        const memo = cleanStr(item.memo);
+        const curBal = cleanNum(existing.principal) ?? 0;
+        const nextBal =
+          tx_type === "increase" ? curBal + amount : Math.max(curBal - amount, 0);
+        sink.push({
+          draft_id: draftId,
+          action,
+          badge: tx_type === "increase" ? "대출 추가 차입" : "대출 원금 상환",
+          title: lender,
+          details: [
+            { label: tx_type === "increase" ? "차입 금액" : "상환 원금", value: fmtKrwLabel(amount) },
+            { label: "잔금 변화", value: `${fmtKrwLabel(curBal)} → ${fmtKrwLabel(nextBal)}` },
+            { label: "일자", value: tx_date },
+            ...(memo ? [{ label: "메모", value: memo }] : []),
+          ],
+          payload: {
+            debt_id: String(existing.id),
+            tx_type,
+            amount: String(amount),
+            tx_date,
+            memo,
+          },
+        });
+        stagedSummaries.push(`adjust_debt(${tx_type}): ${lender} ${amount}`);
+        continue;
+      }
+    }
+
+    if (action === "create_dividend") {
+      const ticker = cleanStr(item.ticker).toUpperCase();
+      const name = cleanStr(item.name) || ticker;
+      const pay_date = normalizeDateStr(item.pay_date) || rc.todayKst;
+      const amount = cleanNum(item.amount);
+      const currency = (cleanStr(item.currency) || "KRW").toUpperCase();
+      const account_id = cleanStr(item.account_id);
+      const memo = cleanStr(item.memo);
+
+      if (!ticker || amount === null || amount <= 0) {
+        errors.push("배당 티커와 금액이 필요합니다.");
+        continue;
+      }
+      const acct = account_id
+        ? rc.accounts.find((a) => String(a.id) === account_id)
+        : null;
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: "배당 기록",
+        title: name !== ticker ? `${name} (${ticker})` : ticker,
+        details: [
+          { label: "배당금", value: fmtMoneyLabel(amount, currency) },
+          { label: "지급일", value: pay_date },
+          ...(acct ? [{ label: "계좌", value: cleanStr(acct.institution) }] : []),
+          ...(memo ? [{ label: "메모", value: memo }] : []),
+        ],
+        payload: {
+          account_id: acct ? String(acct.id) : "",
+          ticker,
+          name,
+          pay_date,
+          amount: String(amount),
+          currency,
+          memo,
+        },
+      });
+      stagedSummaries.push(`create_dividend: ${ticker} ${amount} ${currency}`);
+      continue;
+    }
+
+    if (action === "create_account") {
+      const institution = cleanStr(item.institution);
+      const account_type = cleanStr(item.account_type) || "brokerage";
+      const currency = (cleanStr(item.currency) || "KRW").toUpperCase();
+      const ownership = normalizeOwnership(item.ownership, rc.speakerOwnership);
+      const memo = cleanStr(item.memo);
+      if (!institution) {
+        errors.push("계좌 금융기관 이름이 필요합니다.");
+        continue;
+      }
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: "계좌 추가",
+        title: `${institution} (${currency})`,
+        details: [
+          {
+            label: "유형 · 소유",
+            value: `${ACCOUNT_TYPE_LABELS[account_type] || account_type} · ${OWNERSHIP_LABELS[ownership]}`,
+          },
+          ...(memo ? [{ label: "메모", value: memo }] : []),
+        ],
+        payload: {
+          institution,
+          account_type: ACCOUNT_TYPE_LABELS[account_type] ? account_type : "brokerage",
+          currency,
+          ownership,
+          memo,
+        },
+      });
+      stagedSummaries.push(`create_account: ${institution} (${currency})`);
+      continue;
+    }
+
+    errors.push(`지원하지 않는 기록 액션: ${action}`);
+  }
+
+  return {
+    ok: stagedSummaries.length > 0 && errors.length === 0,
+    staged_count: stagedSummaries.length,
+    staged: stagedSummaries,
+    ...(errors.length ? { errors } : {}),
+  };
 }
 
 type GeminiPart =
@@ -1051,6 +1736,105 @@ const BROKER_MCP_DECLARATIONS = [
   },
 ];
 
+const RECORD_TOOL_DECLARATIONS = [
+  {
+    name: "propose_wealth_records",
+    description:
+      "예적금·기타자산(부동산/연금/보험/암호화폐)·부채(등록/금리변경/납부/상환/추가차입)·수기 배당·계좌의 추가·수정·삭제 확인 초안 카드를 생성합니다. DB에 직접 쓰지 않으며 사용자가 저장 버튼을 눌러야 반영됩니다.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        records: {
+          type: "ARRAY",
+          description: "생성할 기록 초안 목록 (1건 이상)",
+          items: {
+            type: "OBJECT",
+            properties: {
+              action: {
+                type: "STRING",
+                enum: [
+                  "create_deposit",
+                  "update_deposit",
+                  "delete_deposit",
+                  "create_other_asset",
+                  "update_other_asset",
+                  "delete_other_asset",
+                  "create_debt",
+                  "change_debt_rate",
+                  "record_debt_payment",
+                  "adjust_debt",
+                  "create_dividend",
+                  "create_account",
+                ],
+                description: "수행할 기록 작업 종류",
+              },
+              id: {
+                type: "STRING",
+                description:
+                  "수정·삭제·부채작업 대상의 기존 UUID (WEALTH_CONTEXT.editable_records에서 선택)",
+              },
+              institution: { type: "STRING", description: "금융기관명 (예: 하나은행, 국민은행)" },
+              name: { type: "STRING", description: "상품명·자산명·종목명" },
+              lender: { type: "STRING", description: "대출명/대출기관 (create_debt)" },
+              ownership: {
+                type: "STRING",
+                enum: ["joint", "mine", "spouse"],
+                description: "소유자 (joint=공동, mine=정명, spouse=지수)",
+              },
+              deposit_kind: {
+                type: "STRING",
+                enum: ["demand", "time", "installment", "subscription", "cma", "other"],
+                description: "예적금 종류 (demand=입출금, time=정기예금, installment=적금, subscription=청약, cma=CMA)",
+              },
+              asset_kind: {
+                type: "STRING",
+                enum: ["real_estate", "pension", "insurance", "crypto", "other"],
+                description: "기타자산 종류",
+              },
+              debt_kind: {
+                type: "STRING",
+                enum: ["mortgage", "credit", "card", "student", "jeonse", "other"],
+                description: "부채 종류",
+              },
+              account_type: {
+                type: "STRING",
+                enum: ["brokerage", "bank", "loan"],
+                description: "계좌 유형",
+              },
+              principal: { type: "NUMBER", description: "예금 원금 또는 부채 잔금 (KRW 원)" },
+              original_principal: { type: "NUMBER", description: "최초 대출 원금 (KRW 원)" },
+              current_value: { type: "NUMBER", description: "예적금 현재 잔액 (KRW 원)" },
+              monthly_amount: { type: "NUMBER", description: "적금/청약 월 납입액 (KRW 원)" },
+              value_krw: { type: "NUMBER", description: "기타자산 현재 평가액/시세 (KRW 원)" },
+              cost_krw: { type: "NUMBER", description: "기타자산 매수가/취득원가 (KRW 원)" },
+              interest_rate: { type: "NUMBER", description: "연 이자율 % (예: 3.8)" },
+              start_date: { type: "STRING", description: "가입일 YYYY-MM-DD" },
+              maturity_date: { type: "STRING", description: "만기일 YYYY-MM-DD" },
+              balance_as_of: { type: "STRING", description: "현재 잔액 기준일 YYYY-MM-DD" },
+              due_date: { type: "STRING", description: "부채 만기일 YYYY-MM-DD" },
+              effective_date: { type: "STRING", description: "금리 변경 적용일 YYYY-MM-DD" },
+              tx_date: { type: "STRING", description: "납부/상환/차입 일자 YYYY-MM-DD" },
+              tx_type: {
+                type: "STRING",
+                enum: ["repayment", "increase"],
+                description: "adjust_debt 유형 (repayment=원금상환, increase=추가차입)",
+              },
+              amount: { type: "NUMBER", description: "납부·상환·차입·배당 금액" },
+              ticker: { type: "STRING", description: "배당 티커 (예: SCHD, 005930)" },
+              pay_date: { type: "STRING", description: "배당 지급일 YYYY-MM-DD" },
+              currency: { type: "STRING", description: "통화 코드 (KRW 또는 USD)" },
+              account_id: { type: "STRING", description: "연결 계좌 UUID (선택)" },
+              memo: { type: "STRING", description: "메모 (선택)" },
+            },
+            required: ["action"],
+          },
+        },
+      },
+      required: ["records"],
+    },
+  },
+];
+
 async function generateOnce(opts: {
   apiKey: string;
   model: string;
@@ -1087,17 +1871,23 @@ async function callGemini(opts: {
   turns: GeminiTurn[];
   useSearch: boolean;
   useMcp: boolean;
-}): Promise<{ data: Record<string, unknown>; mcpToolsUsed: string[] }> {
-  const tools: unknown[] = [];
-  if (opts.useMcp) {
-    tools.push({ functionDeclarations: BROKER_MCP_DECLARATIONS });
-  }
+  recordContext: RecordContext;
+}): Promise<{
+  data: Record<string, unknown>;
+  mcpToolsUsed: string[];
+  proposedRecords: RecordDraft[];
+}> {
+  const fnDeclarations = opts.useMcp
+    ? [...BROKER_MCP_DECLARATIONS, ...RECORD_TOOL_DECLARATIONS]
+    : [...RECORD_TOOL_DECLARATIONS];
+  const tools: unknown[] = [{ functionDeclarations: fnDeclarations }];
   if (opts.useSearch) {
     tools.push({ google_search: {} });
   }
 
   const history: GeminiTurn[] = [...opts.turns];
   const mcpToolsUsed: string[] = [];
+  const proposedRecords: RecordDraft[] = [];
 
   let activeTools = tools;
   let data: Record<string, unknown>;
@@ -1111,8 +1901,8 @@ async function callGemini(opts: {
     });
   } catch (err) {
     // Some models reject combining google_search + functionDeclarations in one request.
-    if (opts.useMcp && opts.useSearch) {
-      activeTools = [{ functionDeclarations: BROKER_MCP_DECLARATIONS }];
+    if (opts.useSearch) {
+      activeTools = [{ functionDeclarations: fnDeclarations }];
       data = await generateOnce({
         apiKey: opts.apiKey,
         model: opts.model,
@@ -1125,7 +1915,7 @@ async function callGemini(opts: {
     }
   }
 
-  for (let round = 0; round < 3 && opts.useMcp; round++) {
+  for (let round = 0; round < 3; round++) {
     const candidates = (data.candidates as Array<{ content?: { parts?: GeminiPart[] } }>) || [];
     const parts = candidates[0]?.content?.parts || [];
     const calls = parts.filter(
@@ -1140,15 +1930,23 @@ async function callGemini(opts: {
       const toolName = c.functionCall.name;
       mcpToolsUsed.push(toolName);
       let toolResult: Record<string, unknown>;
-      try {
-        toolResult = await callMcpTool(toolName, c.functionCall.args || {}, {
-          timeoutMs: 35_000,
-        });
-      } catch (e) {
-        toolResult = {
-          ok: false,
-          error: e instanceof Error ? e.message : String(e),
-        };
+      if (toolName === "propose_wealth_records") {
+        toolResult = stageProposedRecords(
+          c.functionCall.args || {},
+          opts.recordContext,
+          proposedRecords
+        );
+      } else {
+        try {
+          toolResult = await callMcpTool(toolName, c.functionCall.args || {}, {
+            timeoutMs: 35_000,
+          });
+        } catch (e) {
+          toolResult = {
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          };
+        }
       }
       responses.push({
         functionResponse: {
@@ -1167,7 +1965,7 @@ async function callGemini(opts: {
     });
   }
 
-  return { data, mcpToolsUsed };
+  return { data, mcpToolsUsed, proposedRecords };
 }
 
 Deno.serve(async (req) => {
@@ -1183,19 +1981,26 @@ Deno.serve(async (req) => {
     if (!message) return json({ ok: false, error: "message required" }, 400);
 
     const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+    const isRecordIntent =
+      /(기록|등록|추가|저장|수정|변경|업데이트|바꿔|갱신|삭제|지워|상환|납부|차입|넣어|올려|빼줘)/.test(
+        message
+      );
     const light =
       body.light === true ||
       body.light === "true" ||
-      history.length > 0;
+      history.length > 0 ||
+      isRecordIntent;
 
     const speakerName = speakerFromEmail(user.email);
     const speaker = { name: speakerName, email: user.email ?? null };
     const systemPrompt = buildSystemPrompt(speakerName);
 
     const admin = serviceClient();
-    const { ctx, text: contextText } = await buildContext(admin, speaker, {
-      light,
-    });
+    const { ctx, text: contextText, recordContext } = await buildContext(
+      admin,
+      speaker,
+      { light }
+    );
 
     const turns: GeminiTurn[] = [];
     const useMcp = Boolean(getMcpConfig());
@@ -1210,6 +2015,7 @@ Deno.serve(async (req) => {
               ? `최신 실시간 잔고·체결·배당·현재가가 필요하면 연결된 증권사 MCP 도구를 호출하고, 그 외 숫자는 WEALTH_CONTEXT를 사용하세요. `
               : `숫자는 WEALTH_CONTEXT만 사용하세요. `) +
             `답은 짧게, 끝에 FOLLOWUPS 2~3개를 넣으세요. ` +
+            `자산·예적금·부채·배당·계좌의 기록·수정·삭제 요청이면 propose_wealth_records 도구를 호출해 확인 카드를 만드세요. ` +
             (light
               ? `후속(light) 모드입니다. 실시간 뉴스/검색 없이 DB·캐시로만 짧게 답하세요. `
               : `필요하면 검색으로 개념·시세 원인을 확인하세요. `) +
@@ -1243,6 +2049,7 @@ Deno.serve(async (req) => {
     let data: Record<string, unknown>;
     let usedSearch = false;
     let mcpToolsUsed: string[] = [];
+    let proposedRecords: RecordDraft[] = [];
     if (light) {
       const res = await callGemini({
         apiKey,
@@ -1251,9 +2058,11 @@ Deno.serve(async (req) => {
         turns,
         useSearch: false,
         useMcp,
+        recordContext,
       });
       data = res.data;
       mcpToolsUsed = res.mcpToolsUsed;
+      proposedRecords = res.proposedRecords;
     } else {
       usedSearch = true;
       try {
@@ -1264,9 +2073,11 @@ Deno.serve(async (req) => {
           turns,
           useSearch: true,
           useMcp,
+          recordContext,
         });
         data = res.data;
         mcpToolsUsed = res.mcpToolsUsed;
+        proposedRecords = res.proposedRecords;
       } catch (e) {
         usedSearch = false;
         const res = await callGemini({
@@ -1276,19 +2087,24 @@ Deno.serve(async (req) => {
           turns,
           useSearch: false,
           useMcp: false,
+          recordContext,
         });
         data = res.data;
+        proposedRecords = res.proposedRecords;
         if (!data) throw e;
       }
     }
 
     const rawReply =
-      data?.candidates?.[0] &&
-      ((data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }>)[0]
-        .content?.parts?.map((p) => p.text ?? "")
-        .join("")
-        ?.trim() ||
-        "");
+      (data?.candidates?.[0] &&
+        ((data.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }>)[0]
+          .content?.parts?.map((p) => p.text ?? "")
+          .join("")
+          ?.trim() ||
+          "")) ||
+      (proposedRecords.length
+        ? `${speakerName} 님, 요청하신 기록 초안 ${proposedRecords.length}건을 준비했어요. 아래 카드를 확인하고 저장 버튼을 눌러주세요.`
+        : "");
     if (!rawReply) throw new Error("Empty Gemini reply");
 
     const { reply, followups } = splitReplyAndFollowups(rawReply);
@@ -1316,6 +2132,7 @@ Deno.serve(async (req) => {
       reply: finalReply,
       followups,
       sources,
+      proposed_records: proposedRecords,
       speaker: speakerName,
       meta: {
         ...ctx.meta,
@@ -1323,6 +2140,7 @@ Deno.serve(async (req) => {
         grounded_search: usedSearch,
         mcp_enabled: useMcp,
         mcp_tools_used: mcpToolsUsed,
+        proposed_records: proposedRecords.length,
         sources: sources.length,
         followups: followups.length,
         speaker: speakerName,
