@@ -2,8 +2,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   corsHeaders,
+  FALLBACK_GEMINI_MODEL,
   json,
+  minimalThinkingConfig,
   requireCoupleUser,
+  resolveGeminiModel,
   serviceClient,
 } from "../_shared/gemini.ts";
 import { callMcpTool, getMcpConfig } from "../_shared/mcp.ts";
@@ -720,14 +723,23 @@ function buildOtherAssetsPlain(rows: Array<Record<string, unknown>>) {
   }));
 }
 
+function compactObj(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined || v === "") continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 async function buildContext(
   admin: ReturnType<typeof serviceClient>,
   speaker: { name: string; email: string | null },
-  opts: { light: boolean }
+  opts: { light: boolean; recordOnly?: boolean }
 ) {
   const light = opts.light;
-  const tradeLimit = light ? 12 : 24;
-  const chatLimit = light ? 4 : 8;
+  const recordOnly = opts.recordOnly === true;
+  const tradeLimit = recordOnly ? 0 : light ? 6 : 10;
 
   const [
     holdings,
@@ -738,57 +750,62 @@ async function buildContext(
     snaps,
     taxView,
     taxRecords,
-    portfolio,
     dividends,
     otherAssets,
     depositAssets,
     debtTxs,
-    chatLogs,
     indexSnaps,
     macrosLive,
   ] = await Promise.all([
-    admin.from("holdings").select("*"),
-    admin.from("market_prices").select("*"),
+    admin.from("holdings").select("ticker,name,quantity,avg_price,currency"),
+    admin.from("market_prices").select("ticker,price,currency,updated_at"),
     admin
       .from("accounts")
       .select("id,institution,account_type,currency,ownership,cash_balance"),
     admin.from("debts").select("*"),
-    admin
-      .from("trades")
-      .select("trade_date,ticker,trade_type,price,quantity,reason,account_id")
-      .order("trade_date", { ascending: false })
-      .limit(tradeLimit),
-    admin
-      .from("daily_snapshots")
-      .select("*")
-      .order("snapshot_date", { ascending: false })
-      .limit(light ? 7 : 14),
-    admin.from("v_tax_calculation").select("*"),
-    admin.from("tax_records").select("*"),
-    admin.from("v_portfolio").select("*"),
-    admin
-      .from("dividends")
-      .select("pay_date,ticker,amount,currency,memo")
-      .order("pay_date", { ascending: false })
-      .limit(light ? 12 : 24),
+    tradeLimit > 0
+      ? admin
+          .from("trades")
+          .select("trade_date,ticker,trade_type,price,quantity,currency,realized_pnl")
+          .order("trade_date", { ascending: false })
+          .limit(tradeLimit)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin
+          .from("daily_snapshots")
+          .select("snapshot_date,net_assets,total_investment,total_debt")
+          .order("snapshot_date", { ascending: false })
+          .limit(5),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin.from("v_tax_calculation").select("*"),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin.from("tax_records").select("*"),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin
+          .from("dividends")
+          .select("pay_date,ticker,amount,currency")
+          .order("pay_date", { ascending: false })
+          .limit(light ? 6 : 10),
     admin.from("other_assets").select("*"),
     admin.from("deposits").select("*"),
-    admin
-      .from("debt_transactions")
-      .select("tx_date,tx_type,amount,memo,debt_id")
-      .order("tx_date", { ascending: false })
-      .limit(light ? 8 : 16),
-    admin
-      .from("ai_chat_logs")
-      .select("user_query,ai_response,created_at")
-      .neq("user_query", "morning_briefing")
-      .order("created_at", { ascending: false })
-      .limit(chatLimit),
-    admin
-      .from("market_index_snapshots")
-      .select("snapshot_date,kospi,sp500,nasdaq,usdkrw")
-      .order("snapshot_date", { ascending: false })
-      .limit(7),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin
+          .from("debt_transactions")
+          .select("tx_date,tx_type,amount,debt_id")
+          .order("tx_date", { ascending: false })
+          .limit(5),
+    recordOnly
+      ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
+      : admin
+          .from("market_index_snapshots")
+          .select("snapshot_date,kospi,sp500,nasdaq,usdkrw")
+          .order("snapshot_date", { ascending: false })
+          .limit(3),
     light ? Promise.resolve([] as MacroRow[]) : fetchMacroIndicators(),
   ]);
 
@@ -931,133 +948,147 @@ async function buildContext(
     .slice(0, 10);
 
   const editable_records = {
-    accounts: (accountRows as Array<Record<string, unknown>>).map((a) => ({
-      id: a.id,
-      institution: a.institution,
-      account_type: a.account_type,
-      currency: a.currency,
-      ownership: a.ownership,
-    })),
-    deposits: depositRows.map((d) => ({
-      id: d.id,
-      institution: d.institution,
-      name: d.name,
-      deposit_kind: d.deposit_kind,
-      principal: d.principal,
-      current_value: d.current_value,
-      monthly_amount: d.monthly_amount,
-      interest_rate: d.interest_rate,
-      start_date: d.start_date,
-      maturity_date: d.maturity_date,
-      balance_as_of: d.balance_as_of,
-      ownership: d.ownership,
-      memo: d.memo,
-    })),
-    other_assets: otherRows.map((o) => ({
-      id: o.id,
-      name: o.name,
-      asset_kind: o.asset_kind,
-      value_krw: o.value_krw,
-      cost_krw: o.cost_krw,
-      ownership: o.ownership,
-      memo: o.memo,
-    })),
-    debts: debtRows.map((d) => ({
-      id: d.id,
-      lender: d.lender,
-      debt_kind: d.debt_kind,
-      principal: d.principal,
-      original_principal: d.original_principal,
-      interest_rate: d.interest_rate,
-      due_date: d.due_date,
-      ownership: d.ownership,
-      memo: d.memo,
-    })),
+    accounts: (accountRows as Array<Record<string, unknown>>).map((a) =>
+      compactObj({
+        id: a.id,
+        institution: a.institution,
+        account_type: a.account_type,
+        currency: a.currency,
+        ownership: a.ownership,
+        cash_balance: Number(a.cash_balance || 0) || null,
+      })
+    ),
+    deposits: depositRows.map((d) =>
+      compactObj({
+        id: d.id,
+        institution: d.institution,
+        name: d.name,
+        deposit_kind: d.deposit_kind,
+        principal: d.principal,
+        current_value: d.current_value,
+        monthly_amount: d.monthly_amount,
+        interest_rate: d.interest_rate,
+        start_date: d.start_date,
+        maturity_date: d.maturity_date,
+        balance_as_of: d.balance_as_of,
+        ownership: d.ownership,
+        memo: d.memo,
+      })
+    ),
+    other_assets: otherRows.map((o) =>
+      compactObj({
+        id: o.id,
+        name: o.name,
+        asset_kind: o.asset_kind,
+        value_krw: o.value_krw,
+        cost_krw: o.cost_krw,
+        ownership: o.ownership,
+        memo: o.memo,
+      })
+    ),
+    debts: debtRows.map((d) =>
+      compactObj({
+        id: d.id,
+        lender: d.lender,
+        debt_kind: d.debt_kind,
+        principal: d.principal,
+        original_principal: d.original_principal,
+        interest_rate: d.interest_rate,
+        due_date: d.due_date,
+        ownership: d.ownership,
+        memo: d.memo,
+      })
+    ),
   };
 
-  const ctx = {
-    today_kst,
-    speaker: {
-      name: speaker.name,
-      email: speaker.email,
-      address_as: `${speaker.name} 님`,
-      ownership_code: speaker.name === "정명" ? "mine" : speaker.name === "지수" ? "spouse" : "joint",
-    },
-    couple: {
-      정명: { email: "sjm3932@gmail.com", ownership: "mine" },
-      지수: { email: "teruterujisoo@gmail.com", ownership: "spouse" },
-    },
-    mode: light ? "light" : "full",
-    household_summary,
-    editable_records,
-    holdings: enriched,
-    holding_moves,
-    accounts: accountRows,
-    debts: debtRows,
-    loan_helpers,
-    other_assets: otherRows,
-    other_assets_plain,
-    deposits: depositRows,
-    deposits_plain,
-    recent_debt_transactions: debtTxs.data || [],
-    recent_trades: trades.data || [],
-    recent_snapshots: snaps.data || [],
-    tax: taxRows,
-    tax_plain,
-    portfolio: (portfolio.data || []).slice(0, light ? 20 : 40),
-    dividends: dividends.data || [],
+  const compactHoldings = [...enriched]
+    .sort((a, b) => (b.market_value_krw || 0) - (a.market_value_krw || 0))
+    .slice(0, 25)
+    .map((h) =>
+      compactObj({
+        t: h.ticker,
+        n: h.name !== h.ticker ? h.name : null,
+        q: Math.round(h.quantity * 10000) / 10000,
+        avg: Math.round(h.avg_price * 100) / 100,
+        px: h.current_price != null ? Math.round(h.current_price * 100) / 100 : null,
+        ccy: h.currency,
+        mv_krw: h.market_value_krw != null ? Math.round(h.market_value_krw) : null,
+        ret: h.return_pct != null ? Math.round(h.return_pct * 10) / 10 : null,
+      })
+    );
+
+  const meta = {
+    holdings: enriched.length,
+    debts: debtRows.length,
+    other_assets: otherRows.length,
+    deposits: depositRows.length,
     usdkrw,
-    macro_indicators: macros,
-    recent_index_snapshots: indexSnaps.data || [],
-    market_news,
-    analysis_rules: {
-      facts: [
-        "household_summary",
-        "holdings",
-        "loan_helpers",
-        "tax_plain",
-        "other_assets_plain",
-        "deposits_plain",
-        "macro_indicators",
-        "snapshots",
-        ...(light ? [] : ["holding_moves", "market_news"]),
-      ],
-      teaching: ["연금", "세금", "대출", "환율", "시세", "순자산"],
-      causes_require: light ? [] : ["market_news", "google_search"],
-      no_invention: true,
-      audience: "일반인 · 쉬운 설명 · 짧은 답",
-    },
-    note: light
-      ? "후속 질문 모드: DB·캐시 시세 위주. 짧은 답 + FOLLOWUPS. 검색/실시간 뉴스 생략."
-      : "숫자는 DB·실시간 시세 기준. 짧은 답 + FOLLOWUPS. 원인 해석은 뉴스·검색 근거가 있을 때만.",
-    recent_chat_logs: (chatLogs.data || []).reverse(),
-    meta: {
-      holdings: enriched.length,
-      debts: debtRows.length,
-      other_assets: otherRows.length,
-      deposits: depositRows.length,
-      usdkrw,
-      light,
-      macros_ok: macros.filter((m) => m.value != null).length,
-      moves_ok: holding_moves.filter((m) => m.change_1d_pct != null).length,
-      news: market_news.length,
-    },
+    light,
+    record_only: recordOnly,
+    macros_ok: macros.filter((m) => m.value != null).length,
+    moves_ok: holding_moves.filter((m) => m.change_1d_pct != null).length,
+    news: market_news.length,
   };
 
-  const cap = light ? 12000 : 16000;
+  const speakerObj = {
+    name: speaker.name,
+    ownership:
+      speaker.name === "정명"
+        ? "mine"
+        : speaker.name === "지수"
+          ? "spouse"
+          : "joint",
+  };
+
+  const ctx = recordOnly
+    ? {
+        today_kst,
+        speaker: speakerObj,
+        summary: household_summary.plain,
+        usdkrw,
+        editable_records,
+      }
+    : {
+        today_kst,
+        speaker: speakerObj,
+        household_summary,
+        editable_records,
+        holdings: compactHoldings,
+        ...(holding_moves.length ? { holding_moves } : {}),
+        ...(loan_helpers.length ? { loan_helpers } : {}),
+        ...(other_assets_plain.length ? { other_assets_plain } : {}),
+        ...(deposits_plain.length ? { deposits_plain } : {}),
+        ...(tax_plain.length ? { tax_plain } : {}),
+        ...((trades.data || []).length ? { recent_trades: trades.data } : {}),
+        ...((dividends.data || []).length ? { dividends: dividends.data } : {}),
+        ...((snaps.data || []).length ? { recent_snapshots: snaps.data } : {}),
+        ...((debtTxs.data || []).length ? { recent_debt_transactions: debtTxs.data } : {}),
+        usdkrw,
+        ...(macros.length
+          ? {
+              macro_indicators: macros
+                .filter((m) => m.value != null)
+                .map((m) =>
+                  compactObj({
+                    k: m.key,
+                    v: m.value,
+                    d1: m.change_1d_pct,
+                  })
+                ),
+            }
+          : {}),
+        ...(market_news.length ? { market_news } : {}),
+      };
+
+  const cap = recordOnly ? 4500 : light ? 6000 : 8500;
   let text = JSON.stringify(ctx);
   if (text.length > cap) text = text.slice(0, cap) + "…(truncated)";
   return {
-    ctx,
+    ctx: { meta },
     text,
     recordContext: {
       todayKst: today_kst,
-      speakerOwnership:
-        speaker.name === "정명"
-          ? "mine"
-          : speaker.name === "지수"
-            ? "spouse"
-            : "joint",
+      speakerOwnership: speakerObj.ownership,
       accounts: accountRows as Array<Record<string, unknown>>,
       deposits: depositRows,
       otherAssets: otherRows,
@@ -1842,21 +1873,36 @@ async function generateOnce(opts: {
   turns: GeminiTurn[];
   tools?: unknown[];
 }) {
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent?key=${opts.apiKey}`;
-  const body: Record<string, unknown> = {
-    systemInstruction: { parts: [{ text: opts.systemPrompt }] },
-    contents: opts.turns,
-    generationConfig: { temperature: 0.25 },
-  };
-  if (opts.tools && opts.tools.length) {
-    body.tools = opts.tools;
+  async function runModel(model: string) {
+    const url =
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${opts.apiKey}`;
+    const thinkingConfig = minimalThinkingConfig(model);
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.25,
+      maxOutputTokens: 768,
+    };
+    if (thinkingConfig) {
+      generationConfig.thinkingConfig = thinkingConfig;
+    }
+    const body: Record<string, unknown> = {
+      systemInstruction: { parts: [{ text: opts.systemPrompt }] },
+      contents: opts.turns,
+      generationConfig,
+    };
+    if (opts.tools && opts.tools.length) {
+      body.tools = opts.tools;
+    }
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+
+  let res = await runModel(opts.model);
+  if (res.status === 404 && opts.model !== FALLBACK_GEMINI_MODEL) {
+    res = await runModel(FALLBACK_GEMINI_MODEL);
+  }
   const raw = await res.text();
   if (!res.ok) {
     throw new Error(`Gemini ${res.status}: ${raw.slice(0, 400)}`);
@@ -1980,7 +2026,7 @@ Deno.serve(async (req) => {
     const message = String(body.message || "").trim();
     if (!message) return json({ ok: false, error: "message required" }, 400);
 
-    const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+    const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
     const isRecordIntent =
       /(기록|등록|추가|저장|수정|변경|업데이트|바꿔|갱신|삭제|지워|상환|납부|차입|넣어|올려|빼줘)/.test(
         message
@@ -1999,27 +2045,22 @@ Deno.serve(async (req) => {
     const { ctx, text: contextText, recordContext } = await buildContext(
       admin,
       speaker,
-      { light }
+      { light, recordOnly: isRecordIntent }
     );
 
     const turns: GeminiTurn[] = [];
-    const useMcp = Boolean(getMcpConfig());
+    const useMcp = Boolean(getMcpConfig()) && !isRecordIntent;
     turns.push({
       role: "user",
       parts: [
         {
           text:
             `WEALTH_CONTEXT:\n${contextText}\n\n` +
-            `지금 대화 상대는 ${speakerName} 님입니다. 호칭은 "${speakerName} 님"만 쓰고 고객님은 금지입니다. ` +
+            `대화 상대: ${speakerName} 님. ` +
             (useMcp
-              ? `최신 실시간 잔고·체결·배당·현재가가 필요하면 연결된 증권사 MCP 도구를 호출하고, 그 외 숫자는 WEALTH_CONTEXT를 사용하세요. `
+              ? `실시간 잔고·시세가 필요하면 MCP 도구를 쓰고, 그 외 숫자는 WEALTH_CONTEXT만 사용하세요. `
               : `숫자는 WEALTH_CONTEXT만 사용하세요. `) +
-            `답은 짧게, 끝에 FOLLOWUPS 2~3개를 넣으세요. ` +
-            `자산·예적금·부채·배당·계좌의 기록·수정·삭제 요청이면 propose_wealth_records 도구를 호출해 확인 카드를 만드세요. ` +
-            (light
-              ? `후속(light) 모드입니다. 실시간 뉴스/검색 없이 DB·캐시로만 짧게 답하세요. `
-              : `필요하면 검색으로 개념·시세 원인을 확인하세요. `) +
-            `확인 안 된 숫자/원인은 만들지 마세요. 준비되면 "준비됨"이라고만 답하세요.`,
+            `기록·수정·삭제 요청은 propose_wealth_records 도구를 호출하세요. 준비되면 "준비됨"만 답하세요.`,
         },
       ],
     });
@@ -2027,7 +2068,7 @@ Deno.serve(async (req) => {
 
     for (const h of history) {
       const role = h.role === "model" || h.role === "assistant" ? "model" : "user";
-      const content = String(h.content || "").trim();
+      const content = String(h.content || "").trim().slice(0, 500);
       if (!content) continue;
       turns.push({ role, parts: [{ text: content }] });
     }
@@ -2044,7 +2085,7 @@ Deno.serve(async (req) => {
 
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) throw new Error("GEMINI_API_KEY missing");
-    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+    const model = resolveGeminiModel();
 
     let data: Record<string, unknown>;
     let usedSearch = false;
@@ -2136,6 +2177,9 @@ Deno.serve(async (req) => {
       speaker: speakerName,
       meta: {
         ...ctx.meta,
+        model,
+        context_chars: contextText.length,
+        usage: data?.usageMetadata ?? null,
         light,
         grounded_search: usedSearch,
         mcp_enabled: useMcp,

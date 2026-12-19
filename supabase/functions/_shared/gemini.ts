@@ -79,30 +79,77 @@ export async function requireCoupleUser(req: Request): Promise<{
   return { supabase, user };
 }
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash-lite";
+
+export function resolveGeminiModel(): string {
+  return (Deno.env.get("GEMINI_MODEL") || "").trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function minimalThinkingConfig(
+  model: string
+): Record<string, unknown> | undefined {
+  const m = model.toLowerCase();
+  if (m.includes("gemini-2.5-pro")) {
+    return { thinkingBudget: 128 };
+  }
+  if (m.includes("gemini-2.5")) {
+    return { thinkingBudget: 0 };
+  }
+  if (
+    m.includes("gemini-3.5") ||
+    m.includes("gemini-3.6") ||
+    m.includes("gemini-3.1-flash-lite") ||
+    m.includes("gemini-3-flash")
+  ) {
+    return { thinkingLevel: "MINIMAL" };
+  }
+  if (m.includes("gemini-3") || m.includes("gemini-4")) {
+    return { thinkingLevel: "LOW" };
+  }
+  return undefined;
+}
+
 export async function geminiGenerate(opts: {
   parts: unknown[];
   temperature?: number;
+  maxOutputTokens?: number;
   systemInstruction?: string;
 }) {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing in function secrets");
-  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const primaryModel = resolveGeminiModel();
 
-  const body: Record<string, unknown> = {
-    contents: [{ role: "user", parts: opts.parts }],
-    generationConfig: { temperature: opts.temperature ?? 0.3 },
-  };
-  if (opts.systemInstruction) {
-    body.systemInstruction = { parts: [{ text: opts.systemInstruction }] };
+  async function runModel(model: string) {
+    const url =
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const thinkingConfig = minimalThinkingConfig(model);
+    const generationConfig: Record<string, unknown> = {
+      temperature: opts.temperature ?? 0.3,
+      maxOutputTokens: opts.maxOutputTokens ?? 2048,
+    };
+    if (thinkingConfig) {
+      generationConfig.thinkingConfig = thinkingConfig;
+    }
+    const body: Record<string, unknown> = {
+      contents: [{ role: "user", parts: opts.parts }],
+      generationConfig,
+    };
+    if (opts.systemInstruction) {
+      body.systemInstruction = { parts: [{ text: opts.systemInstruction }] };
+    }
+
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let res = await runModel(primaryModel);
+  if (res.status === 404 && primaryModel !== FALLBACK_GEMINI_MODEL) {
+    res = await runModel(FALLBACK_GEMINI_MODEL);
+  }
   if (!res.ok) {
     const t = await res.text();
     throw new Error(`Gemini ${res.status}: ${t.slice(0, 400)}`);

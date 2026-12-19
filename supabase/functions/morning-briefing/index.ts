@@ -2,19 +2,40 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import {
+  FALLBACK_GEMINI_MODEL,
+  minimalThinkingConfig,
+  resolveGeminiModel,
+} from "../_shared/gemini.ts";
 
 async function geminiBrief(prompt: string, apiKey: string) {
-  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.4 },
-    }),
-  });
+  const primaryModel = resolveGeminiModel();
+
+  async function runModel(model: string) {
+    const url =
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const thinkingConfig = minimalThinkingConfig(model);
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.4,
+      maxOutputTokens: 512,
+    };
+    if (thinkingConfig) {
+      generationConfig.thinkingConfig = thinkingConfig;
+    }
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+    });
+  }
+
+  let res = await runModel(primaryModel);
+  if (res.status === 404 && primaryModel !== FALLBACK_GEMINI_MODEL) {
+    res = await runModel(FALLBACK_GEMINI_MODEL);
+  }
   if (!res.ok) {
     const t = await res.text();
     throw new Error(`Gemini ${res.status}: ${t}`);
@@ -52,12 +73,18 @@ Deno.serve(async (_req) => {
       .eq("ticker", "USDKRW")
       .maybeSingle();
 
+    const compactPortfolio = (portfolio ?? []).slice(0, 15).map((p: Record<string, unknown>) => ({
+      name: p.name ?? p.ticker,
+      val_krw: p.market_value_krw ?? p.market_value,
+      ret_pct: p.return_pct != null ? Math.round(Number(p.return_pct) * 10) / 10 : null,
+    }));
+
     const prompt = `당신은 부부 공동자산 비서입니다. 아래 JSON을 바탕으로 한국어로 아침 브리핑을 작성하세요.
 3~6문장, 핵심만. 순자산/투자자산/부채, 두드러진 종목 등락, 오늘 체크할 액션 1개를 포함하세요.
 데이터:
 snapshot=${JSON.stringify(snap)}
-usdkrw=${JSON.stringify(fx)}
-portfolio=${JSON.stringify((portfolio ?? []).slice(0, 30))}`;
+usdkrw=${JSON.stringify(fx?.price ?? null)}
+portfolio=${JSON.stringify(compactPortfolio)}`;
 
     const briefing = await geminiBrief(prompt, geminiKey);
 
