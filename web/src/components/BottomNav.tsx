@@ -13,21 +13,25 @@ import { markNavStart } from "@/components/navBusy";
 const PREFETCH_HREFS = [
   "/",
   "/holdings",
-  "/pnl",
+  "/more/debts",
   "/more/net-worth",
   "/more",
+  "/pnl",
   "/record",
   "/ocr",
   "/more/tax",
   "/chat",
 ] as const;
 
+function isDebtSection(pathname: string) {
+  return pathname.startsWith("/more/debts");
+}
+
 function isNetWorthSection(pathname: string) {
   return (
     pathname.startsWith("/more/net-worth") ||
     pathname.startsWith("/more/deposits") ||
-    pathname.startsWith("/more/other-assets") ||
-    pathname.startsWith("/more/debts")
+    pathname.startsWith("/more/other-assets")
   );
 }
 
@@ -53,10 +57,10 @@ const MAIN_ITEMS: {
     icon: IconHoldings,
   },
   {
-    href: "/pnl",
-    label: "손익",
-    match: (p) => p.startsWith("/pnl"),
-    icon: IconPnl,
+    href: "/more/debts",
+    label: "부채",
+    match: isDebtSection,
+    icon: IconDebt,
   },
   {
     href: "/more/net-worth",
@@ -87,6 +91,12 @@ const MORE_ITEMS: {
     icon: IconGrid,
   },
   {
+    href: "/pnl",
+    label: "손익",
+    match: (p) => p.startsWith("/pnl"),
+    icon: IconPnl,
+  },
+  {
     href: "/record",
     label: "기록",
     match: (p) => p.startsWith("/record"),
@@ -107,10 +117,11 @@ const MORE_ITEMS: {
 ];
 
 function isMoreSection(pathname: string) {
-  if (isNetWorthSection(pathname)) return false;
+  if (isNetWorthSection(pathname) || isDebtSection(pathname)) return false;
   return (
     pathname === "/more" ||
     pathname.startsWith("/more/") ||
+    pathname.startsWith("/pnl") ||
     pathname.startsWith("/record") ||
     pathname.startsWith("/ocr")
   );
@@ -306,6 +317,33 @@ function IconHoldings({ active }: IconProps) {
       />
       <path
         d="M3.5 12h17"
+        stroke="currentColor"
+        strokeWidth={stroke(active)}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconDebt({ active }: IconProps) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect
+        x="3.5"
+        y="5.5"
+        width="17"
+        height="13"
+        rx="2.2"
+        stroke="currentColor"
+        strokeWidth={stroke(active)}
+      />
+      <path
+        d="M3.5 10h17"
+        stroke="currentColor"
+        strokeWidth={stroke(active)}
+      />
+      <path
+        d="M7.5 14.5h4"
         stroke="currentColor"
         strokeWidth={stroke(active)}
         strokeLinecap="round"

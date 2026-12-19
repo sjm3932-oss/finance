@@ -2,6 +2,11 @@ import Link from "next/link";
 
 const LINKS = [
   {
+    title: "손익",
+    body: "미실현 · 실현 손익 · 배당 · 월별 추이",
+    href: "/pnl",
+  },
+  {
     title: "기록하기",
     body: "토스 · 한투 동기화 · 계좌 · 예적금 · 부동산·기타 · 매매 · 배당 · 부채",
     href: "/record",
