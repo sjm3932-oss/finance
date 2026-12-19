@@ -53,7 +53,6 @@ function revalidateRecord() {
   revalidatePath("/holdings");
   revalidatePath("/record");
   revalidatePath("/pnl");
-  revalidatePath("/flows");
   revalidatePath("/more/net-worth");
   revalidatePath("/more/other-assets");
   revalidatePath("/more/debts");

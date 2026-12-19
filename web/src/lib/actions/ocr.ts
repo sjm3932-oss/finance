@@ -70,7 +70,8 @@ export async function setOcrStatus(formData: FormData): Promise<ActionResult> {
     revalidatePath("/");
     revalidatePath("/holdings");
     revalidatePath("/pnl");
-    revalidatePath("/flows");
+    revalidatePath("/more/net-worth");
+    revalidatePath("/more/debts");
     return ok(
       status === "approved"
         ? "승인했습니다. DB 트리거가 반영합니다."

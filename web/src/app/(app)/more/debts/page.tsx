@@ -13,8 +13,8 @@ export default async function DebtsPage() {
     <div className="space-y-5">
       <div>
         <p className="text-xs font-bold text-muted">
-          <Link href="/more" className="text-brand">
-            더보기
+          <Link href="/more/net-worth" className="text-brand">
+            순자산
           </Link>{" "}
           / 부채
         </p>

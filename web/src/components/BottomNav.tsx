@@ -14,14 +14,22 @@ const PREFETCH_HREFS = [
   "/",
   "/holdings",
   "/pnl",
-  "/flows",
+  "/more/net-worth",
   "/more",
   "/record",
   "/ocr",
-  "/more/net-worth",
   "/more/tax",
   "/chat",
 ] as const;
+
+function isNetWorthSection(pathname: string) {
+  return (
+    pathname.startsWith("/more/net-worth") ||
+    pathname.startsWith("/more/deposits") ||
+    pathname.startsWith("/more/other-assets") ||
+    pathname.startsWith("/more/debts")
+  );
+}
 
 type IconProps = { active?: boolean };
 
@@ -51,10 +59,10 @@ const MAIN_ITEMS: {
     icon: IconPnl,
   },
   {
-    href: "/flows",
-    label: "거래",
-    match: (p) => p.startsWith("/flows"),
-    icon: IconFlows,
+    href: "/more/net-worth",
+    label: "순자산",
+    match: isNetWorthSection,
+    icon: IconPie,
   },
   {
     href: "/more",
@@ -91,15 +99,6 @@ const MORE_ITEMS: {
     icon: IconCamera,
   },
   {
-    href: "/more/net-worth",
-    label: "순자산",
-    match: (p) =>
-      p.startsWith("/more/net-worth") ||
-      p.startsWith("/more/other-assets") ||
-      p.startsWith("/more/debts"),
-    icon: IconPie,
-  },
-  {
     href: "/more/tax",
     label: "세금",
     match: (p) => p.startsWith("/more/tax"),
@@ -108,6 +107,7 @@ const MORE_ITEMS: {
 ];
 
 function isMoreSection(pathname: string) {
+  if (isNetWorthSection(pathname)) return false;
   return (
     pathname === "/more" ||
     pathname.startsWith("/more/") ||
@@ -330,26 +330,6 @@ function IconPnl({ active }: IconProps) {
         strokeWidth={stroke(active)}
         strokeLinecap="round"
         strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconFlows({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M7 7h11l-2.5-2.5M18 17H7l2.5 2.5"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M18 7v4M6 13v4"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
       />
     </svg>
   );

@@ -128,9 +128,6 @@ export default async function HomePage({
         <Link href="/pnl" className="text-brand">
           손익
         </Link>
-        <Link href="/flows" className="text-brand">
-          거래
-        </Link>
         <Link href="/more/net-worth" className="text-brand">
           순자산 구성
         </Link>
