@@ -9,6 +9,7 @@ import {
   createDeposit,
   createDividend,
   createOtherAsset,
+  createTrade,
   deleteDeposit,
   deleteOtherAsset,
   recordDebtPayment,
@@ -51,6 +52,8 @@ export async function executeAiRecord(
       return recordDebtPayment(fd);
     case "adjust_debt":
       return adjustDebt(fd);
+    case "create_trade":
+      return createTrade(fd);
     case "create_dividend":
       return createDividend(fd);
     case "create_account":

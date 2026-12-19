@@ -497,6 +497,7 @@ export async function createTrade(formData: FormData): Promise<ActionResult> {
     const fee = num(formData.get("fee"));
     const currency = str(formData.get("currency")) || "KRW";
     const reason = str(formData.get("reason")) || null;
+    const name = str(formData.get("name")) || null;
 
     if (!account_id) return fail("계좌를 선택하세요.");
     if (!ticker) return fail("티커를 입력하세요.");
@@ -518,6 +519,14 @@ export async function createTrade(formData: FormData): Promise<ActionResult> {
       adjust_holdings: true,
     });
     if (error) return dbFail(error);
+    if (name && name.toUpperCase() !== ticker) {
+      await supabase
+        .from("holdings")
+        .update({ name })
+        .eq("account_id", account_id)
+        .eq("ticker", ticker)
+        .eq("name", ticker);
+    }
     revalidateRecord();
     return ok("매매를 기록했습니다. 보유가 반영됩니다.");
   } catch (e) {

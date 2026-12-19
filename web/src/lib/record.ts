@@ -85,6 +85,7 @@ export type AiRecordActionType =
   | "change_debt_rate"
   | "record_debt_payment"
   | "adjust_debt"
+  | "create_trade"
   | "create_dividend"
   | "create_account";
 

@@ -49,11 +49,12 @@ FOLLOWUPS:
 다룰 수 있는 주제: 보유·순자산·손익·배당·환율·연금·보험·예적금·세금·대출·시장 지표·기초 개념 및 자산 기록 도우미.
 
 기록 도우미 (중요):
-- 사용자가 예적금·기타자산(부동산·연금·보험·암호화폐)·부채(등록·금리변경·상환·추가차입)·수기 배당·계좌의 추가·수정·삭제를 지시하면 \`propose_wealth_records\` 도구를 호출해 확인 초안 카드를 만드세요.
+- 사용자가 예적금·기타자산(부동산·연금·보험·암호화폐)·부채(등록·금리변경·상환·추가차입)·수기 증권 계좌 매수/매도·수기 배당·계좌의 추가·수정·삭제를 지시하면 \`propose_wealth_records\` 도구를 호출해 확인 초안 카드를 만드세요.
 - 소유자 코드: 정명 = "mine", 지수 = "spouse", 공동 = "joint". 사용자가 "내 명의/내 거"라고 하면 지금 대화 중인 ${speaker} 기준으로 매핑하세요.
 - 금액은 원 단위 정수(KRW)로 변환하세요(예: 1억 2천 → 120000000, 월 50만 원 → 500000). 날짜는 \`WEALTH_CONTEXT.today_kst\` 기준으로 \`YYYY-MM-DD\`로 변환하세요.
 - 기존 항목 수정·삭제·상환·금리변경 시 반드시 \`WEALTH_CONTEXT.editable_records\`의 정확한 \`id\`를 쓰세요. 대상이 모호하거나 필수 값(예: 적금 가입일·만기일, 상환 금액 등)이 빠졌으면 추측하지 말고 짧게 되물어보세요.
-- 토스·한투 보유 주식 수량과 증권 예수금은 자동 동기화 대상이므로 기록 도구를 호출하지 말고 동기화 메뉴를 안내하세요.
+- 자동 동기화 대상은 **토스증권·한국투자증권**(\`auto_sync: true\`)뿐입니다. 토스증권·한국투자증권의 보유 주식 수량·매매·예수금만 기록 도구를 호출하지 말고 동기화 메뉴를 안내하세요.
+- **신한투자증권** 등 \`auto_sync: false\`인 수기 증권 계좌의 매수·매도는 자동 동기화 대상이 아니므로 반드시 \`create_trade\` 액션으로 초안 카드를 만드세요. 기존 종목은 \`WEALTH_CONTEXT.editable_records.manual_holdings\`의 \`account_id\`와 \`ticker\`를 그대로 쓰세요.
 - 초안 생성에 성공하면 "아래 확인 카드에서 저장 버튼을 눌러 반영해 주세요."처럼 짧게 안내하세요.
 
 말투: 존댓말, 따뜻하고 차분. 이모지 금지. 공포·단정 금지.
@@ -757,11 +758,11 @@ async function buildContext(
     indexSnaps,
     macrosLive,
   ] = await Promise.all([
-    admin.from("holdings").select("ticker,name,quantity,avg_price,currency"),
+    admin.from("holdings").select("account_id,ticker,name,quantity,avg_price,currency"),
     admin.from("market_prices").select("ticker,price,currency,updated_at"),
     admin
       .from("accounts")
-      .select("id,institution,account_type,currency,ownership,cash_balance"),
+      .select("id,institution,account_type,currency,ownership,cash_balance,memo"),
     admin.from("debts").select("*"),
     tradeLimit > 0
       ? admin
@@ -947,6 +948,33 @@ async function buildContext(
     .toISOString()
     .slice(0, 10);
 
+  const isAutoSyncInst = (inst: unknown) => {
+    const s = String(inst || "");
+    return s.includes("토스") || s.includes("한국투자");
+  };
+  const accountById = new Map(
+    (accountRows as Array<Record<string, unknown>>).map((a) => [String(a.id), a])
+  );
+  const manualHoldings = (
+    (holdings.data || []) as Array<Record<string, unknown>>
+  )
+    .filter((h) => {
+      const acct = accountById.get(String(h.account_id || ""));
+      return acct && !isAutoSyncInst(acct.institution);
+    })
+    .map((h) => {
+      const acct = accountById.get(String(h.account_id || ""));
+      return compactObj({
+        account_id: h.account_id,
+        institution: acct?.institution,
+        ticker: h.ticker,
+        name: h.name,
+        quantity: Number(h.quantity || 0),
+        avg_price: Math.round(Number(h.avg_price || 0)),
+        currency: h.currency || acct?.currency || "KRW",
+      });
+    });
+
   const editable_records = {
     accounts: (accountRows as Array<Record<string, unknown>>).map((a) =>
       compactObj({
@@ -955,9 +983,12 @@ async function buildContext(
         account_type: a.account_type,
         currency: a.currency,
         ownership: a.ownership,
+        auto_sync: isAutoSyncInst(a.institution),
+        memo: a.memo,
         cash_balance: Number(a.cash_balance || 0) || null,
       })
     ),
+    ...(manualHoldings.length ? { manual_holdings: manualHoldings } : {}),
     deposits: depositRows.map((d) =>
       compactObj({
         id: d.id,
@@ -1080,7 +1111,7 @@ async function buildContext(
         ...(market_news.length ? { market_news } : {}),
       };
 
-  const cap = recordOnly ? 4500 : light ? 6000 : 8500;
+  const cap = recordOnly ? 6500 : light ? 7500 : 9500;
   let text = JSON.stringify(ctx);
   if (text.length > cap) text = text.slice(0, cap) + "…(truncated)";
   return {
@@ -1090,6 +1121,7 @@ async function buildContext(
       todayKst: today_kst,
       speakerOwnership: speakerObj.ownership,
       accounts: accountRows as Array<Record<string, unknown>>,
+      holdings: (holdings.data || []) as Array<Record<string, unknown>>,
       deposits: depositRows,
       otherAssets: otherRows,
       debts: debtRows,
@@ -1101,6 +1133,7 @@ type RecordContext = {
   todayKst: string;
   speakerOwnership: string;
   accounts: Array<Record<string, unknown>>;
+  holdings: Array<Record<string, unknown>>;
   deposits: Array<Record<string, unknown>>;
   otherAssets: Array<Record<string, unknown>>;
   debts: Array<Record<string, unknown>>;
@@ -1117,6 +1150,7 @@ type RecordActionType =
   | "change_debt_rate"
   | "record_debt_payment"
   | "adjust_debt"
+  | "create_trade"
   | "create_dividend"
   | "create_account";
 
@@ -1620,6 +1654,115 @@ function stageProposedRecords(
       }
     }
 
+    if (action === "create_trade") {
+      const rawAccountId = cleanStr(item.account_id);
+      const rawInst = cleanStr(item.institution);
+      let acct = rawAccountId
+        ? rc.accounts.find((a) => String(a.id) === rawAccountId)
+        : null;
+      if (!acct && rawInst) {
+        const q = rawInst.replace(/\s+/g, "").toLowerCase();
+        acct =
+          rc.accounts.find((a) => {
+            const inst = cleanStr(a.institution).replace(/\s+/g, "").toLowerCase();
+            return inst && (inst.includes(q) || q.includes(inst));
+          }) || null;
+      }
+      if (!acct) {
+        errors.push("매매를 기록할 계좌를 찾지 못했습니다. (account_id 필요)");
+        continue;
+      }
+      const instName = cleanStr(acct.institution);
+      if (instName.includes("토스") || instName.includes("한국투자")) {
+        errors.push(
+          `${instName}은(는) 자동 동기화 계좌입니다. 기록 → 동기화 메뉴를 이용해 주세요.`
+        );
+        continue;
+      }
+
+      const trade_type = cleanStr(item.trade_type) === "sell" ? "sell" : "buy";
+      const trade_date = normalizeDateStr(item.trade_date) || rc.todayKst;
+      const quantity = cleanNum(item.quantity);
+      const price = cleanNum(item.price);
+      const fee = cleanNum(item.fee) ?? 0;
+      const currency = (
+        cleanStr(item.currency) ||
+        cleanStr(acct.currency) ||
+        "KRW"
+      ).toUpperCase();
+      const reason = cleanStr(item.reason) || cleanStr(item.memo);
+
+      let ticker = cleanStr(item.ticker).toUpperCase();
+      let name = cleanStr(item.name);
+      const acctHoldings = rc.holdings.filter(
+        (h) => String(h.account_id || "") === String(acct!.id)
+      );
+      const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+      const matchedHolding =
+        acctHoldings.find((h) => cleanStr(h.ticker).toUpperCase() === ticker) ||
+        acctHoldings.find((h) => {
+          const hn = norm(cleanStr(h.name));
+          const qn = norm(name || ticker);
+          return hn && qn && (hn.includes(qn) || qn.includes(hn));
+        }) ||
+        null;
+      if (matchedHolding) {
+        ticker = cleanStr(matchedHolding.ticker).toUpperCase();
+        if (!name) name = cleanStr(matchedHolding.name);
+      }
+
+      if (!ticker) {
+        errors.push("매매 종목 티커가 필요합니다.");
+        continue;
+      }
+      if (quantity === null || quantity <= 0) {
+        errors.push(`${name || ticker}: 매매 수량이 필요합니다.`);
+        continue;
+      }
+      if (price === null || price < 0) {
+        errors.push(`${name || ticker}: 매매 단가가 필요합니다.`);
+        continue;
+      }
+
+      const totalAmt = quantity * price;
+      const isSell = trade_type === "sell";
+      const acctLabel = cleanStr(acct.memo)
+        ? `${instName} · ${cleanStr(acct.memo)}`
+        : instName;
+
+      sink.push({
+        draft_id: draftId,
+        action,
+        badge: isSell ? "매도 기록" : "매수 기록",
+        title: name && name !== ticker ? `${name} (${ticker})` : ticker,
+        details: [
+          { label: "계좌", value: acctLabel },
+          { label: "일자", value: trade_date },
+          {
+            label: isSell ? "매도 수량 · 단가" : "매수 수량 · 단가",
+            value: `${quantity.toLocaleString("ko-KR")}주 × ${fmtMoneyLabel(price, currency)}`,
+          },
+          { label: "거래 금액", value: fmtMoneyLabel(totalAmt, currency) },
+          ...(fee > 0 ? [{ label: "수수료", value: fmtMoneyLabel(fee, currency) }] : []),
+          ...(reason ? [{ label: "메모", value: reason }] : []),
+        ],
+        payload: {
+          account_id: String(acct.id),
+          trade_type,
+          ticker,
+          name,
+          trade_date,
+          quantity: String(quantity),
+          price: String(price),
+          fee: String(fee),
+          currency,
+          reason,
+        },
+      });
+      stagedSummaries.push(`create_trade(${trade_type}): ${ticker} ${quantity}@${price}`);
+      continue;
+    }
+
     if (action === "create_dividend") {
       const ticker = cleanStr(item.ticker).toUpperCase();
       const name = cleanStr(item.name) || ticker;
@@ -1771,7 +1914,7 @@ const RECORD_TOOL_DECLARATIONS = [
   {
     name: "propose_wealth_records",
     description:
-      "예적금·기타자산(부동산/연금/보험/암호화폐)·부채(등록/금리변경/납부/상환/추가차입)·수기 배당·계좌의 추가·수정·삭제 확인 초안 카드를 생성합니다. DB에 직접 쓰지 않으며 사용자가 저장 버튼을 눌러야 반영됩니다.",
+      "예적금·기타자산(부동산/연금/보험/암호화폐)·부채(등록/금리변경/납부/상환/추가차입)·수기 증권 계좌 매수/매도(신한투자증권 등)·수기 배당·계좌의 추가·수정·삭제 확인 초안 카드를 생성합니다. DB에 직접 쓰지 않으며 사용자가 저장 버튼을 눌러야 반영됩니다.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -1794,6 +1937,7 @@ const RECORD_TOOL_DECLARATIONS = [
                   "change_debt_rate",
                   "record_debt_payment",
                   "adjust_debt",
+                  "create_trade",
                   "create_dividend",
                   "create_account",
                 ],
@@ -1851,7 +1995,17 @@ const RECORD_TOOL_DECLARATIONS = [
                 description: "adjust_debt 유형 (repayment=원금상환, increase=추가차입)",
               },
               amount: { type: "NUMBER", description: "납부·상환·차입·배당 금액" },
-              ticker: { type: "STRING", description: "배당 티커 (예: SCHD, 005930)" },
+              trade_type: {
+                type: "STRING",
+                enum: ["buy", "sell"],
+                description: "create_trade 유형 (buy=매수, sell=매도)",
+              },
+              trade_date: { type: "STRING", description: "매매 일자 YYYY-MM-DD (create_trade)" },
+              quantity: { type: "NUMBER", description: "매매 수량 (create_trade)" },
+              price: { type: "NUMBER", description: "주당 단가 (create_trade)" },
+              fee: { type: "NUMBER", description: "매매 수수료 (선택, 기본 0)" },
+              reason: { type: "STRING", description: "매매 메모/사유 (create_trade, 선택)" },
+              ticker: { type: "STRING", description: "종목 티커 (create_trade 또는 create_dividend, 예: 442570, 360750, 005930, SCHD)" },
               pay_date: { type: "STRING", description: "배당 지급일 YYYY-MM-DD" },
               currency: { type: "STRING", description: "통화 코드 (KRW 또는 USD)" },
               account_id: { type: "STRING", description: "연결 계좌 UUID (선택)" },
@@ -2028,7 +2182,7 @@ Deno.serve(async (req) => {
 
     const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
     const isRecordIntent =
-      /(기록|등록|추가|저장|수정|변경|업데이트|바꿔|갱신|삭제|지워|상환|납부|차입|넣어|올려|빼줘)/.test(
+      /(기록|등록|추가|저장|수정|변경|업데이트|바꿔|갱신|삭제|지워|상환|납부|차입|넣어|올려|빼줘|매수|매도)/.test(
         message
       );
     const light =
