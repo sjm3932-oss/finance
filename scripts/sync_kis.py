@@ -486,7 +486,8 @@ def existing_dividend_keys(c, account_ids: list[str]) -> set[str]:
 def insert_trades(c, *, user_id: str, account_ids: dict[str, str], rows: list[dict]) -> dict[str, int]:
     known = existing_trade_keys(c, list(account_ids.values()))
     per_ccy: dict[str, int] = {}
-    for row in rows:
+    ordered = sorted(rows, key=lambda r: (r["trade_date"], 0 if r["trade_type"] == "buy" else 1))
+    for row in ordered:
         ext = row["external_id"]
         if ext in known:
             continue

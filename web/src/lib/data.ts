@@ -174,11 +174,11 @@ export async function loadPortfolioSnapshot(filters: PortfolioFilters = {}) {
           .limit(10),
       { optional: true, label: "wealth_alerts" }
     ),
-    safeSelect<{ pnl_krw?: number | null; pnl?: number | null }>(
+    safeSelect<{ pnl?: number | null; currency?: string | null }>(
       () =>
         supabase
           .from("v_total_realized_pnl")
-          .select("event_date,pnl_krw,pnl,currency")
+          .select("event_date,pnl,currency")
           .gte("event_date", monthIso),
       { optional: true, label: "v_total_realized_pnl" }
     ),
@@ -247,15 +247,16 @@ export async function loadPortfolioSnapshot(filters: PortfolioFilters = {}) {
     ).map((d) => ({ ...d, monthly_amount: 0, balance_as_of: null }));
   }
 
-  const realizedMonth = realizedRows.length
-    ? realizedRows.reduce(
-        (s, r) => s + Number(r.pnl_krw ?? r.pnl ?? 0),
-        0
-      )
-    : null;
-
   const usd = priceRows.find((p) => p.ticker === "USDKRW");
   const usdkrw = usd ? Number(usd.price) : null;
+
+  const realizedMonth = realizedRows.length
+    ? realizedRows.reduce((s, r) => {
+        const raw = Number(r.pnl ?? 0);
+        const isUsd = String(r.currency || "KRW").toUpperCase() === "USD";
+        return s + (isUsd ? (usdkrw ? raw * usdkrw : 0) : raw);
+      }, 0)
+    : null;
 
   const liveAll = buildLiveHoldings(holdings, accountRows, priceRows, usdkrw);
   const accountIds = accountIdsForInstitution(accountRows, institution, sub);

@@ -301,6 +301,7 @@ def insert_toss_trades(
     mapped = [m for o in orders if (m := map_filled_order(o))]
     if not mapped:
         return 0, {}
+    mapped.sort(key=lambda r: (r["trade_date"], 0 if r["trade_type"] == "buy" else 1))
     known = existing_trade_keys(c, list(account_ids.values()))
     inserted = 0
     per_ccy: dict[str, int] = {}

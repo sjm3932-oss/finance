@@ -1081,7 +1081,12 @@ async function insertTrades(
 ): Promise<Record<string, number>> {
   const known = await existingTradeKeys(admin, Object.values(accountIds));
   const per: Record<string, number> = {};
-  for (const row of rows) {
+  const ordered = [...rows].sort((a, b) => {
+    const d = a.trade_date.localeCompare(b.trade_date);
+    if (d !== 0) return d;
+    return (a.trade_type === "buy" ? 0 : 1) - (b.trade_type === "buy" ? 0 : 1);
+  });
+  for (const row of ordered) {
     if (known.has(row.external_id)) continue;
     const accountId =
       (row.product && accountIds[`${row.product}:${row.currency}`]) || accountIds[row.currency];

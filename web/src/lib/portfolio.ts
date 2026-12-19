@@ -413,6 +413,8 @@ export function aggregateByTicker(rows: LiveHolding[]) {
     const qty = list.reduce((s, r) => s + r.qty, 0);
     const cost = list.reduce((s, r) => s + r.qty * r.avg, 0);
     const value_krw = list.reduce((s, r) => s + (r.value_krw || 0), 0);
+    const cost_krw = list.reduce((s, r) => s + (r.cost_krw || 0), 0);
+    const pnl_krw = value_krw - cost_krw;
     const value = list.every((r) => r.value !== null)
       ? list.reduce((s, r) => s + (r.value || 0), 0)
       : null;
@@ -434,6 +436,8 @@ export function aggregateByTicker(rows: LiveHolding[]) {
       price,
       value,
       value_krw,
+      cost_krw,
+      pnl_krw,
       return_pct,
       ccy,
       accounts: list.length,

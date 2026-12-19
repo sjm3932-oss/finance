@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { PeriodChips, SimpleBarChart, TimeSeriesBarChart } from "@/components/Charts";
-import { SignedAmount } from "@/components/SignedValue";
+import { SignedAmount, SignedPct } from "@/components/SignedValue";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import {
   loadRealizedRows,
   loadDividendInsights,
 } from "@/lib/data-insights";
-import { accountIdsForInstitution } from "@/lib/portfolio";
+import { accountIdsForInstitution, filterQuery } from "@/lib/portfolio";
 import { aggregateByMonth, PNL_KIND_KO, toKrwAmount } from "@/lib/insights";
 import { fmtKrw } from "@/lib/money";
 import { todayKst } from "@/lib/dates";
@@ -26,6 +26,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
+type PnlTab = "unrealized" | "realized" | "dividend";
+
 export default async function PnlPage({
   searchParams,
 }: {
@@ -39,22 +41,49 @@ export default async function PnlPage({
   }>;
 }) {
   const sp = await searchParams;
-  const tab = sp.tab === "dividend" ? "dividend" : "realized";
-  const { accounts, usdkrw } = await loadPortfolioSnapshot({
+  const tab: PnlTab =
+    sp.tab === "realized"
+      ? "realized"
+      : sp.tab === "dividend"
+        ? "dividend"
+        : "unrealized";
+
+  const { accounts, byTicker: liveByTicker, usdkrw } = await loadPortfolioSnapshot({
     ownership: sp.own,
     institution: sp.inst,
     sub: sp.sub,
   });
-  const accountIds = accountIdsForInstitution(
-    accounts,
+
+  const own =
+    sp.own && ["joint", "mine", "spouse"].includes(sp.own) ? sp.own : null;
+  const scopedAccounts = own
+    ? accounts.filter((a) => (a.ownership || "joint") === own)
+    : accounts;
+  const instIds = accountIdsForInstitution(
+    scopedAccounts,
     sp.inst && sp.inst !== "전체" ? sp.inst : null,
     sp.sub && sp.sub !== "전체" ? sp.sub : null
   );
+  const accountIds = instIds ?? (own ? scopedAccounts.map((a) => a.id) : null);
 
   const [realized, div] = await Promise.all([
     loadRealizedRows(usdkrw, accountIds),
     loadDividendInsights(usdkrw, accountIds),
   ]);
+
+  const totalValue = liveByTicker.reduce((s, r) => s + r.value_krw, 0);
+  const totalCost = liveByTicker.reduce((s, r) => s + r.cost_krw, 0);
+  const totalUnrealized = totalValue - totalCost;
+  const totalReturnPct =
+    totalCost > 0 ? (totalUnrealized / totalCost) * 100 : null;
+  const winners = liveByTicker.filter((r) => r.pnl_krw > 0).length;
+  const losers = liveByTicker.filter((r) => r.pnl_krw < 0).length;
+  const unrealizedBars = [...liveByTicker]
+    .sort((a, b) => Math.abs(b.pnl_krw) - Math.abs(a.pnl_krw))
+    .slice(0, 12)
+    .map((r) => ({ label: r.name, value: r.pnl_krw }));
+  const unrealizedRows = [...liveByTicker].sort((a, b) => b.pnl_krw - a.pnl_krw);
+  const holdingQuery = filterQuery(sp);
 
   const nowYm = todayKst().slice(0, 7);
   const years = yearsFromMonthKeys([
@@ -115,11 +144,11 @@ export default async function PnlPage({
   if (sp.sub) q.set("sub", sp.sub);
   if (period !== LAST_12M) q.set("period", period);
 
-  function hrefFor(next: { tab?: string; period?: string }) {
+  function hrefFor(next: { tab?: PnlTab; period?: string }) {
     const nextQ = new URLSearchParams(q);
     const nextTab = next.tab ?? tab;
-    if (nextTab === "dividend") nextQ.set("tab", "dividend");
-    else nextQ.delete("tab");
+    if (nextTab === "unrealized") nextQ.delete("tab");
+    else nextQ.set("tab", nextTab);
     const nextPeriod = next.period ?? period;
     if (nextPeriod === LAST_12M) nextQ.delete("period");
     else nextQ.set("period", nextPeriod);
@@ -140,7 +169,7 @@ export default async function PnlPage({
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-extrabold tracking-tight">손익</h1>
-        <p className="mt-1 text-sm text-muted">실현손익 · 배당</p>
+        <p className="mt-1 text-sm text-muted">평가손익(실시간) · 실현손익 · 배당</p>
       </div>
 
       <Suspense fallback={null}>
@@ -148,25 +177,113 @@ export default async function PnlPage({
       </Suspense>
 
       <div className="flex gap-1.5">
-        <Link
-          href={hrefFor({ tab: "realized" })}
-          className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-            tab === "realized" ? "bg-brand text-white" : "bg-surface text-muted ring-1 ring-line"
-          }`}
-        >
-          실현손익
-        </Link>
-        <Link
-          href={hrefFor({ tab: "dividend" })}
-          className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-            tab === "dividend" ? "bg-brand text-white" : "bg-surface text-muted ring-1 ring-line"
-          }`}
-        >
-          배당
-        </Link>
+        {(
+          [
+            ["unrealized", "평가손익"],
+            ["realized", "실현손익"],
+            ["dividend", "배당"],
+          ] as const
+        ).map(([id, label]) => (
+          <Link
+            key={id}
+            href={hrefFor({ tab: id })}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+              tab === id
+                ? "bg-brand text-white"
+                : "bg-surface text-muted ring-1 ring-line"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
       </div>
 
-      {tab === "realized" ? (
+      {tab === "unrealized" ? (
+        <>
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+            <div className="text-xs font-semibold text-muted">실시간 평가손익</div>
+            <p className="mt-0.5 text-[11px] font-medium text-muted">
+              보유 잔고 × 현재 시세 기준
+            </p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <SignedAmount amount={totalUnrealized} className="text-2xl" />
+              <SignedPct value={totalReturnPct} className="text-sm" />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
+              <div>
+                <div className="text-[11px] text-muted">평가금액</div>
+                <div className="text-sm font-extrabold tabular-nums">
+                  {fmtKrw(totalValue)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted">매수원금</div>
+                <div className="text-sm font-extrabold tabular-nums">
+                  {fmtKrw(totalCost)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted">수익 종목</div>
+                <div className="text-sm font-extrabold tabular-nums text-up">
+                  {winners}개
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted">손실 종목</div>
+                <div className="text-sm font-extrabold tabular-nums text-down">
+                  {losers}개
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <SimpleBarChart
+            title="종목별 평가손익"
+            subtitle="손익 절대값 상위 12개"
+            bars={unrealizedBars}
+            signed
+          />
+
+          <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
+              종목별 상세 ({unrealizedRows.length})
+            </div>
+            {unrealizedRows.map((r) => {
+              const href = holdingQuery
+                ? `/holdings/${encodeURIComponent(r.ticker)}?${holdingQuery}`
+                : `/holdings/${encodeURIComponent(r.ticker)}`;
+              return (
+                <Link
+                  key={r.ticker}
+                  href={href}
+                  className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 transition-colors last:border-b-0 active:bg-canvas"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-extrabold tracking-tight">
+                      {r.name}
+                    </div>
+                    <div className="text-xs text-muted">
+                      {r.institution} · 원금 {fmtKrw(r.cost_krw)} → 평가{" "}
+                      {fmtKrw(r.value_krw)}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <SignedAmount amount={r.pnl_krw} className="text-sm" />
+                    <div>
+                      <SignedPct value={r.return_pct} className="text-[11px]" />
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+            {!unrealizedRows.length ? (
+              <p className="px-4 py-8 text-center text-sm text-muted">
+                보유 종목이 없습니다.
+              </p>
+            ) : null}
+          </section>
+        </>
+      ) : tab === "realized" ? (
         <>
           <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
             <div className="text-xs font-semibold text-muted">기간 실현손익</div>
