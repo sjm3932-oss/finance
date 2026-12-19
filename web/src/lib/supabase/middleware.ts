@@ -36,7 +36,13 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/auth") ||
     path === "/denied" ||
     path.startsWith("/_next") ||
-    path === "/favicon.ico";
+    path === "/favicon.ico" ||
+    path === "/manifest.webmanifest" ||
+    path === "/sw.js" ||
+    path.startsWith("/icons/") ||
+    path === "/logo.png" ||
+    path.startsWith("/icon") ||
+    path.startsWith("/apple-icon");
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

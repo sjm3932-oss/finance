@@ -19,6 +19,10 @@ export const viewport: Viewport = {
   userScalable: false,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f4f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#101318" },
+  ],
 };
 
 const PREFS_INIT_SCRIPT = `(function(){try{var d=document.documentElement;var t=localStorage.getItem("cwm-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){d.classList.add("dark");}if(localStorage.getItem("cwm-privacy")==="1"){d.dataset.privacy="1";}}catch(e){}})();`;

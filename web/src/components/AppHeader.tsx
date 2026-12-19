@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HeaderPrefButtons } from "@/components/AppPrefs";
@@ -41,9 +42,12 @@ export function AppHeader({ name }: { name: string }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-md">
+    <header
+      className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-md"
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+    >
       <div className="relative flex items-center justify-between gap-2 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-2">
           {showBack ? (
             <button
               type="button"
@@ -67,7 +71,23 @@ export function AppHeader({ name }: { name: string }) {
                 />
               </svg>
             </button>
-          ) : null}
+          ) : (
+            <Link
+              href="/"
+              onClick={() => markNavStart()}
+              aria-label="부자뚱 홈"
+              className="flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center overflow-hidden rounded-[11px] bg-white shadow-sm ring-1 ring-black/5 transition-transform active:scale-90"
+            >
+              <Image
+                src="/logo.png"
+                alt="부자뚱 로고"
+                width={36}
+                height={36}
+                priority
+                className="h-full w-full object-cover"
+              />
+            </Link>
+          )}
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <Link
