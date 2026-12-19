@@ -102,11 +102,26 @@ def build_http_app():
     """Create the authenticated ASGI app serving MCP Streamable HTTP + /health."""
     mcp = create_mcp_server()
     if hasattr(mcp, "streamable_http_app"):
-        inner = mcp.streamable_http_app()
+        # Allow any host by disabling MCP's default strict transport_security
+        try:
+            from mcp.server.transport_security import TransportSecuritySettings
+            inner = mcp.streamable_http_app(transport_security=TransportSecuritySettings(allowed_hosts=["*"]))
+        except ImportError:
+            inner = mcp.streamable_http_app()
     elif hasattr(mcp, "http_app"):
         inner = mcp.http_app()
     else:
         raise RuntimeError("Installed mcp package does not expose streamable_http_app()")
+
+    # Fallback: manually strip Starlette's TrustedHostMiddleware if present
+    if hasattr(inner, "user_middleware"):
+        inner.user_middleware = [
+            m for m in inner.user_middleware 
+            if "TrustedHostMiddleware" not in str(m.cls)
+        ]
+        if hasattr(inner, "build_middleware_stack"):
+            inner.middleware_stack = inner.build_middleware_stack()
+
 
     token = os.getenv("MCP_AUTH_TOKEN", "").strip()
     allow_unauth = os.getenv("MCP_ALLOW_UNAUTHENTICATED", "").strip() in {"1", "true", "yes"}
