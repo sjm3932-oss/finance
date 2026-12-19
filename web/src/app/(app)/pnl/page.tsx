@@ -10,6 +10,7 @@ import {
 } from "@/lib/data-insights";
 import { accountIdsForInstitution } from "@/lib/portfolio";
 import { aggregateByMonth, PNL_KIND_KO, toKrwAmount } from "@/lib/insights";
+import { fmtKrw } from "@/lib/money";
 import { todayKst } from "@/lib/dates";
 import {
   LAST_12M,
@@ -254,28 +255,37 @@ export default async function PnlPage({
             <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
               최근 배당
             </div>
-            {div.rows.slice(0, 40).map((r, i) => (
-              <div
-                key={`${r.pay_date}-${r.ticker}-${i}`}
-                className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0"
-              >
-                <div>
-                  <div className="text-sm font-extrabold">
-                    {r.name || r.ticker}
+            {div.rows.slice(0, 40).map((r, i) => {
+              const isUsd = String(r.currency || "KRW").toUpperCase() === "USD";
+              const krw = toKrwAmount(Number(r.amount) || 0, r.currency, usdkrw);
+              return (
+                <div
+                  key={`${r.pay_date}-${r.ticker}-${i}`}
+                  className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0"
+                >
+                  <div>
+                    <div className="text-sm font-extrabold">
+                      {r.name || r.ticker}
+                    </div>
+                    <div className="text-xs text-muted">
+                      {String(r.pay_date).slice(0, 10)} · {r.ticker}
+                    </div>
                   </div>
-                  <div className="text-xs text-muted">
-                    {String(r.pay_date).slice(0, 10)} · {r.ticker}
+                  <div className="shrink-0 text-right">
+                    <SignedAmount
+                      amount={Number(r.amount)}
+                      currency={r.currency}
+                      className="text-sm"
+                    />
+                    {isUsd && usdkrw ? (
+                      <div className="text-[11px] font-medium tabular-nums text-muted">
+                        ≈ {fmtKrw(Math.abs(krw))}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
-                <div className="shrink-0">
-                  <SignedAmount
-                    amount={Number(r.amount)}
-                    currency={r.currency}
-                    className="text-sm"
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {!div.rows.length ? (
               <p className="px-4 py-8 text-center text-sm text-muted">
                 배당 내역이 없습니다.

@@ -40,6 +40,7 @@ export function fmtMoney(
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
     const n = Number(v);
     const body = `$${Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
     if (opts?.signed) {

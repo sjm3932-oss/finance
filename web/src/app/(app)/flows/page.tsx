@@ -6,6 +6,7 @@ import { loadPortfolioSnapshot } from "@/lib/data";
 import { loadAssetFlows } from "@/lib/data-insights";
 import { accountIdsForInstitution } from "@/lib/portfolio";
 import { FLOW_KIND_KO, aggregateByMonth, toKrwAmount } from "@/lib/insights";
+import { fmtKrw } from "@/lib/money";
 import { flowDisplayName, isTickerLike, normalizeKrTicker } from "@/lib/tickers";
 
 export const dynamic = "force-dynamic";
@@ -93,7 +94,7 @@ export default async function FlowsPage({
           </div>
         </div>
         <div className="rounded-2xl border border-line bg-surface px-3 py-3 shadow-soft">
-          <div className="text-[11px] font-semibold text-muted">순유입</div>
+          <div className="text-[11px] font-semibold text-muted">순이동</div>
           <div className="mt-1">
             <FlowAmount amount={inflow - outflow} signedNet />
           </div>
@@ -112,6 +113,9 @@ export default async function FlowsPage({
         </div>
         {flows.slice(0, 50).map((f, i) => {
           const amount = Number(f.amount) || 0;
+          const ccy = String(f.currency || "KRW").toUpperCase();
+          const isUsd = ccy === "USD";
+          const krwAmount = toKrwAmount(amount, ccy, usdkrw);
           const title = flowDisplayName(f, FLOW_KIND_KO);
           const ticker =
             f.asset_ref &&
@@ -135,8 +139,13 @@ export default async function FlowsPage({
                   {f.memo ? ` · ${f.memo}` : ""}
                 </div>
               </div>
-              <div className="shrink-0">
-                <FlowAmount amount={amount} currency={f.currency} />
+              <div className="shrink-0 text-right">
+                <FlowAmount amount={amount} currency={ccy} />
+                {isUsd && usdkrw ? (
+                  <div className="text-[11px] font-medium tabular-nums text-muted">
+                    ≈ {fmtKrw(Math.abs(krwAmount))}
+                  </div>
+                ) : null}
               </div>
             </div>
           );
