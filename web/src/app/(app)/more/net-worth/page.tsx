@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { NetWorthHero } from "@/components/NetWorthHero";
-import { AllocationTreemap } from "@/components/AllocationTreemap";
+import { PortfolioHealthCard } from "@/components/PortfolioHealthCard";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { CashAccountsPanel } from "@/components/CashAccountsPanel";
 import { DepositsPanel } from "@/components/DepositsPanel";
@@ -13,6 +13,7 @@ import {
   SectionHeader,
 } from "@/components/ui";
 import { loadPortfolioSnapshot } from "@/lib/data";
+import { filterQuery } from "@/lib/portfolio";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default async function NetWorthPage({
     cashAccounts,
     otherAssets,
     deposits,
+    usdkrw,
   } = await loadPortfolioSnapshot(
     {
       ownership: sp.own,
@@ -38,6 +40,7 @@ export default async function NetWorthPage({
     },
     { includeSnaps: false, includeAlerts: false, includeRealized: false }
   );
+  const holdingQuery = filterQuery(sp);
 
   return (
     <div className="space-y-4">
@@ -49,7 +52,15 @@ export default async function NetWorthPage({
 
       <NetWorthHero nw={nw} returnPct={returnPct} />
 
-      {live.length > 0 ? <AllocationTreemap live={live} /> : null}
+      <PortfolioHealthCard
+        nw={nw}
+        live={live}
+        cashAccounts={cashAccounts}
+        deposits={deposits}
+        otherAssets={otherAssets}
+        usdkrw={usdkrw}
+        holdingQuery={holdingQuery}
+      />
 
       <section className="space-y-2.5">
         <SectionHeader

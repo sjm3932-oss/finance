@@ -87,7 +87,7 @@ const SECTIONS: { heading: string; items: MenuLink[] }[] = [
       },
       {
         title: "순자산 구성",
-        body: "트리맵 · 현금 · 예적금 · 기타 · 부채 통합",
+        body: "건강검진 · 현금 · 예적금 · 기타 · 부채 통합",
         href: "/more/net-worth",
         icon: IconPie,
         iconTone: "bg-brand-soft text-brand-dark",
