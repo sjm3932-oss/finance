@@ -21,7 +21,7 @@ import {
 } from "@/components/ui";
 import type { YtdRealizedEntry } from "@/lib/data";
 import type { DividendRow } from "@/lib/insights";
-import type { CalendarDebtTx } from "@/lib/calendar";
+import type { CalendarDebtTx, CustomScheduleRow } from "@/lib/calendar";
 import {
   OWNERSHIP_KO,
   accountIdsForInstitution,
@@ -53,6 +53,7 @@ export function HomeClient({
   depositsAll,
   dividendsAll,
   debtTxsAll,
+  schedulesAll,
   usdkrw,
   snaps,
   latestSnap,
@@ -69,6 +70,7 @@ export function HomeClient({
   depositsAll: DepositRow[];
   dividendsAll: DividendRow[];
   debtTxsAll: CalendarDebtTx[];
+  schedulesAll: CustomScheduleRow[];
   usdkrw: number | null;
   snaps: DailySnap[];
   latestSnap: DailySnap | null;
@@ -207,10 +209,11 @@ export function HomeClient({
       debtTxs: debtTxsAll,
       deposits: depositsAll,
       dividends: dividendsAll,
+      schedules: schedulesAll,
       usdkrw,
       todayIso,
     }),
-    [accounts, liveAll, debtsAll, debtTxsAll, depositsAll, dividendsAll, usdkrw, todayIso]
+    [accounts, liveAll, debtsAll, debtTxsAll, depositsAll, dividendsAll, schedulesAll, usdkrw, todayIso]
   );
 
   const isHouseholdView = !ownership && !institution;

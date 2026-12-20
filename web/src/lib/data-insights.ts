@@ -704,7 +704,7 @@ export async function loadCalendarSupport(opts?: {
   const txCutoff = daysAgoKst(txDays);
   const tradeCutoff = daysAgoKst(370);
 
-  const [dividends, debtTxs, trades] = await Promise.all([
+  const [dividends, debtTxs, schedules, trades] = await Promise.all([
     safeSelect<DividendRow>(
       () =>
         supabase
@@ -735,6 +735,27 @@ export async function loadCalendarSupport(opts?: {
           .limit(500),
       { label: "calendar-debt-txs" }
     ),
+    safeSelect<{
+      id: string;
+      title: string;
+      schedule_kind: string;
+      direction: string;
+      amount_krw: number | null;
+      recurrence: string;
+      event_date: string;
+      ownership: string | null;
+      memo: string | null;
+    }>(
+      () =>
+        supabase
+          .from("calendar_schedules")
+          .select(
+            "id,title,schedule_kind,direction,amount_krw,recurrence,event_date,ownership,memo"
+          )
+          .order("event_date", { ascending: true })
+          .limit(300),
+      { optional: true, label: "calendar-schedules" }
+    ),
     opts?.includeTrades
       ? safeSelect<{
           id: string;
@@ -762,5 +783,5 @@ export async function loadCalendarSupport(opts?: {
       : Promise.resolve([]),
   ]);
 
-  return { dividends, debtTxs, trades };
+  return { dividends, debtTxs, schedules, trades };
 }

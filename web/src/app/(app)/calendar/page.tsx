@@ -24,8 +24,7 @@ export default async function CalendarPage({
     <div className="space-y-4">
       <PageIntro
         breadcrumb={{ label: "더보기", href: "/more", current: "자산 캘린더" }}
-        subtitle="대출·적금 납입일, 만기 D-Day, 확정·예상 배당을 월별로 한눈에 확인합니다."
-        action={{ label: "일정 관리", href: "/record?tab=deposit", tone: "subtle" }}
+        subtitle="대출 원클릭 납부, 적금·만기, 세금(재산세 등) 반복 일정을 한곳에서 관리합니다."
       />
       <CalendarClient
         input={{
@@ -35,6 +34,7 @@ export default async function CalendarPage({
           debtTxs: support.debtTxs,
           deposits: snap.depositsAll,
           dividends: support.dividends,
+          schedules: support.schedules,
           trades: support.trades,
           usdkrw: snap.usdkrw,
           todayIso: todayKst(),

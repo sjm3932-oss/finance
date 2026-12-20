@@ -1212,3 +1212,115 @@ export async function recordBatchDebtPayments(
     return fail(e instanceof Error ? e.message : "실패했습니다.");
   }
 }
+
+export async function quickUpdateOtherAssetValue(
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAllowedUser();
+    const id = str(formData.get("id"));
+    const mode = str(formData.get("mode")) || "update";
+    if (!id) return fail("항목을 선택하세요.");
+
+    const nowIso = new Date().toISOString();
+    if (mode === "confirm") {
+      const { error } = await supabase
+        .from("other_assets")
+        .update({ updated_at: nowIso })
+        .eq("id", id);
+      if (error) return dbFail(error);
+      revalidateRecord();
+      return ok("오늘 기준으로 시세 변동 없음을 확인했습니다.");
+    }
+
+    const value_krw = num(formData.get("value_krw"));
+    if (!Number.isFinite(value_krw) || value_krw < 0) {
+      return fail("시세 금액을 확인하세요.");
+    }
+
+    const { error } = await supabase
+      .from("other_assets")
+      .update({ value_krw, updated_at: nowIso })
+      .eq("id", id);
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok(`시세를 ₩${Math.round(value_krw).toLocaleString("ko-KR")}으로 갱신했습니다.`);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+const SCHEDULE_KINDS = new Set([
+  "tax",
+  "insurance",
+  "real_estate",
+  "income",
+  "other",
+]);
+const SCHEDULE_DIRECTIONS = new Set(["inflow", "outflow", "info"]);
+const SCHEDULE_RECURRENCES = new Set(["once", "monthly", "yearly"]);
+
+export async function createCalendarSchedule(
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const { supabase, user } = await requireAllowedUser();
+    const title = str(formData.get("title"));
+    const schedule_kind = str(formData.get("schedule_kind")) || "tax";
+    const direction = str(formData.get("direction")) || "outflow";
+    const amountRaw = str(formData.get("amount_krw"));
+    const amount_krw = amountRaw === "" ? 0 : num(formData.get("amount_krw"));
+    const recurrence = str(formData.get("recurrence")) || "yearly";
+    const event_date = str(formData.get("event_date"));
+    const ownership = str(formData.get("ownership")) || "joint";
+    const memo = str(formData.get("memo")) || null;
+
+    if (!title) return fail("일정 이름을 입력하세요.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(event_date)) {
+      return fail("날짜를 확인하세요.");
+    }
+    if (!SCHEDULE_KINDS.has(schedule_kind)) return fail("일정 종류를 확인하세요.");
+    if (!SCHEDULE_DIRECTIONS.has(direction)) return fail("구분을 확인하세요.");
+    if (!SCHEDULE_RECURRENCES.has(recurrence)) return fail("반복 주기를 확인하세요.");
+    if (!OWNERSHIPS.has(ownership)) return fail("소유를 확인하세요.");
+    if (!Number.isFinite(amount_krw) || amount_krw < 0) {
+      return fail("금액은 0원 이상으로 입력하세요.");
+    }
+
+    const { error } = await supabase.from("calendar_schedules").insert({
+      user_id: user.id,
+      title,
+      schedule_kind,
+      direction,
+      amount_krw,
+      recurrence,
+      event_date,
+      ownership,
+      memo,
+    });
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok(`'${title}' 일정을 추가했습니다.`);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+export async function deleteCalendarSchedule(
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAllowedUser();
+    const id = str(formData.get("id"));
+    if (!id) return fail("삭제할 일정을 선택하세요.");
+    const { error } = await supabase
+      .from("calendar_schedules")
+      .delete()
+      .eq("id", id);
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok("일정을 삭제했습니다.");
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}

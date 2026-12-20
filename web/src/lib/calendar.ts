@@ -25,6 +25,7 @@ export type CalendarEventCategory =
   | "deposit_payment"
   | "maturity"
   | "dividend"
+  | "custom"
   | "trade";
 
 export type CalendarEventDirection = "inflow" | "outflow" | "transfer" | "info";
@@ -57,6 +58,18 @@ export type CalendarTrade = {
   realized_pnl?: number | null;
 };
 
+export type CustomScheduleRow = {
+  id: string;
+  title: string;
+  schedule_kind: string;
+  direction: string;
+  amount_krw: number | null;
+  recurrence: string;
+  event_date: string;
+  ownership: string | null;
+  memo?: string | null;
+};
+
 export type CalendarEvent = {
   id: string;
   date: string;
@@ -76,6 +89,9 @@ export type CalendarEvent = {
     ticker?: string;
     debtId?: string;
     depositId?: string;
+    scheduleId?: string;
+    scheduleKind?: string;
+    recurrence?: string;
     interestKrw?: number;
     principalKrw?: number;
     cadenceLabel?: string;
@@ -90,6 +106,7 @@ export type CalendarInput = {
   debtTxs: CalendarDebtTx[];
   deposits: DepositRow[];
   dividends: DividendRow[];
+  schedules?: CustomScheduleRow[];
   trades?: CalendarTrade[];
   usdkrw: number | null;
   todayIso?: string;
@@ -118,7 +135,22 @@ export const CALENDAR_CATEGORY_KO: Record<CalendarEventCategory, string> = {
   deposit_payment: "예적금",
   maturity: "만기",
   dividend: "배당",
+  custom: "세금·일정",
   trade: "매매",
+};
+
+export const SCHEDULE_KIND_KO: Record<string, string> = {
+  tax: "세금",
+  insurance: "보험",
+  real_estate: "부동산",
+  income: "수입",
+  other: "기타 일정",
+};
+
+export const RECURRENCE_KO: Record<string, string> = {
+  once: "1회",
+  monthly: "매월",
+  yearly: "매년",
 };
 
 function normOwnership(v: string | null | undefined): CalendarOwnership {
@@ -211,9 +243,10 @@ function ymDiff(fromYm: string, toYm: string): number {
 const CATEGORY_ORDER: Record<CalendarEventCategory, number> = {
   maturity: 0,
   debt_payment: 1,
-  deposit_payment: 2,
-  dividend: 3,
-  trade: 4,
+  custom: 2,
+  deposit_payment: 3,
+  dividend: 4,
+  trade: 5,
 };
 
 function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
@@ -728,7 +761,72 @@ export function buildMonthCalendarEvents(
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Optional Trades (only when includeTrades = true)
+  // 5. Custom Household Schedules (세금·보험·부동산 등 반복/단발 일정)
+  // ---------------------------------------------------------------------------
+  if (input.schedules?.length) {
+    for (const sc of input.schedules) {
+      const ownership = normOwnership(sc.ownership);
+      if (!matchesOwner(ownership, filterOwner)) continue;
+      const anchor = parseIsoDate(sc.event_date);
+      if (!anchor) continue;
+      const [ay, am, ad] = anchor;
+      const anchorYm = formatYm(ay, am);
+
+      let occDate: string | null = null;
+      if (sc.recurrence === "once") {
+        if (anchorYm === targetYm) {
+          occDate = `${anchorYm}-${String(ad).padStart(2, "0")}`;
+        }
+      } else if (sc.recurrence === "monthly") {
+        if (targetYm >= anchorYm) {
+          occDate = clampDayOfMonth(year, month, ad);
+        }
+      } else if (sc.recurrence === "yearly") {
+        if (month === am && year >= ay) {
+          occDate = clampDayOfMonth(year, month, ad);
+        }
+      }
+
+      if (!occDate) continue;
+
+      const amt = Math.max(0, Math.round(Number(sc.amount_krw || 0)));
+      const dir: CalendarEventDirection =
+        amt === 0
+          ? "info"
+          : sc.direction === "inflow"
+            ? "inflow"
+            : sc.direction === "outflow"
+              ? "outflow"
+              : "info";
+      const kindKo = SCHEDULE_KIND_KO[sc.schedule_kind] || "일정";
+      const recKo = RECURRENCE_KO[sc.recurrence] || "";
+      const subParts = [kindKo];
+      if (recKo && sc.recurrence !== "once") subParts.push(`${recKo} 반복`);
+      if (sc.memo) subParts.push(sc.memo);
+
+      events.push({
+        id: `custom-${sc.id}-${occDate}`,
+        date: occDate,
+        category: "custom",
+        direction: dir,
+        status: occDate < todayIso ? "completed" : "scheduled",
+        title: sc.title,
+        subtitle: subParts.join(" · "),
+        amountKrw: amt,
+        currency: "KRW",
+        ownership,
+        badge: kindKo,
+        meta: {
+          scheduleId: sc.id,
+          scheduleKind: sc.schedule_kind,
+          recurrence: sc.recurrence,
+        },
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Optional Trades (only when includeTrades = true)
   // ---------------------------------------------------------------------------
   if (includeTrades && input.trades?.length) {
     for (const t of input.trades) {

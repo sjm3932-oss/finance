@@ -138,7 +138,7 @@ export async function loadPortfolioSnapshot(
       () =>
         supabase
           .from("other_assets")
-          .select("id,name,asset_kind,value_krw,cost_krw,ownership,memo"),
+          .select("id,name,asset_kind,value_krw,cost_krw,ownership,memo,updated_at"),
       { optional: true, label: "other_assets" }
     ),
     safeSelectResult<DepositRow>(
@@ -266,20 +266,35 @@ export async function loadPortfolioSnapshot(
 
   let otherAssets = otherRes.rows;
   if (otherRes.failed) {
-    const r2 = await safeSelectResult<OtherAssetRow>(
+    const r1 = await safeSelectResult<OtherAssetRow>(
       () =>
         supabase
           .from("other_assets")
-          .select("id,name,asset_kind,value_krw,ownership,memo"),
-      { optional: true, label: "other_assets-no-cost" }
+          .select("id,name,asset_kind,value_krw,cost_krw,ownership,memo"),
+      { optional: true, label: "other_assets-no-updated-at" }
     );
-    if (!r2.failed) {
-      otherAssets = r2.rows.map((a) => ({ ...a, cost_krw: null }));
+    if (!r1.failed) {
+      otherAssets = r1.rows.map((a) => ({ ...a, updated_at: null }));
     } else {
-      otherAssets = await safeSelect<OtherAssetRow>(
-        () => supabase.from("other_assets").select("value_krw,ownership"),
-        { optional: true, label: "other_assets-lean" }
+      const r2 = await safeSelectResult<OtherAssetRow>(
+        () =>
+          supabase
+            .from("other_assets")
+            .select("id,name,asset_kind,value_krw,ownership,memo"),
+        { optional: true, label: "other_assets-no-cost" }
       );
+      if (!r2.failed) {
+        otherAssets = r2.rows.map((a) => ({
+          ...a,
+          cost_krw: null,
+          updated_at: null,
+        }));
+      } else {
+        otherAssets = await safeSelect<OtherAssetRow>(
+          () => supabase.from("other_assets").select("value_krw,ownership"),
+          { optional: true, label: "other_assets-lean" }
+        );
+      }
     }
   }
 
@@ -434,6 +449,38 @@ export async function loadPortfolioSnapshot(
         alert_kind: "debt_due",
         title,
         body: `${d.due} (${d.days}일 후) · ${Number(d.current_value || d.principal || 0).toLocaleString("ko-KR")}원`,
+      });
+    }
+
+    // Periodic valuation check reminder for 부동산·연금·보험 (90+ days since last update)
+    const todayIso = todayKst();
+    for (const o of otherAssets) {
+      if (!o.id || !o.updated_at) continue;
+      if (!["real_estate", "pension", "insurance"].includes(o.asset_kind || "")) {
+        continue;
+      }
+      if (!(Number(o.value_krw || 0) > 0)) continue;
+      const updatedIso = String(o.updated_at).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(updatedIso)) continue;
+      const [y1, m1, d1] = updatedIso.split("-").map(Number);
+      const [y2, m2, d2] = todayIso.split("-").map(Number);
+      const daysOld = Math.round(
+        (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000
+      );
+      if (daysOld < 90) continue;
+      const kindLabel =
+        o.asset_kind === "real_estate"
+          ? "부동산 시세 점검"
+          : o.asset_kind === "pension"
+            ? "연금 평가액 점검"
+            : "보험 평가액 점검";
+      const title = `${kindLabel} · ${o.name || "기타자산"}`;
+      if (displayAlerts.some((a) => a.title === title)) continue;
+      displayAlerts.push({
+        id: `stale-asset-${o.id}`,
+        alert_kind: "asset_stale",
+        title,
+        body: `마지막 갱신 ${updatedIso} (${daysOld}일 경과) · 기타자산 화면에서 시세 갱신 또는 변동 없음 확인`,
       });
     }
   }

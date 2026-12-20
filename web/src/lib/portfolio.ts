@@ -36,6 +36,7 @@ export type OtherAssetRow = {
   cost_krw?: number | null;
   ownership: string | null;
   memo?: string | null;
+  updated_at?: string | null;
 };
 
 export type LiveHolding = {

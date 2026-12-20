@@ -26,6 +26,9 @@ function ddayTone(ev: CalendarEvent): "warn" | "brand" | "down" | "neutral" {
 }
 
 function amountDisplay(ev: CalendarEvent): { text: string; toneClass: string } {
+  if (ev.amountKrw <= 0) {
+    return { text: "체크", toneClass: "text-muted" };
+  }
   const compact = fmtCompactKrw(ev.amountKrw);
   const approx = ev.status === "estimated" ? "≈" : "";
   if (ev.meta?.isDebtMaturity) {

@@ -257,6 +257,59 @@ assert.equal(sum.maturityCount, 1);
 assert.ok(sum.estimatedInflowKrw > 0);
 assert.ok(sum.remainingOutflowKrw >= 1_200_000);
 
+// Custom recurring schedules test (yearly 재산세 7/31, monthly 관리비 31st -> clamped in Feb, once 금리 점검)
+const withSchedules = {
+  ...fixture,
+  schedules: [
+    {
+      id: "sc-tax-1",
+      title: "재산세 1기분 (주택)",
+      schedule_kind: "tax",
+      direction: "outflow",
+      amount_krw: 450_000,
+      recurrence: "yearly",
+      event_date: "2026-07-31",
+      ownership: "joint",
+      memo: "위택스",
+    },
+    {
+      id: "sc-mon-1",
+      title: "아파트 관리비",
+      schedule_kind: "real_estate",
+      direction: "outflow",
+      amount_krw: 300_000,
+      recurrence: "monthly",
+      event_date: "2026-12-31",
+      ownership: "mine",
+      memo: null,
+    },
+    {
+      id: "sc-once-1",
+      title: "주담대 금리 갱신 확인",
+      schedule_kind: "real_estate",
+      direction: "info",
+      amount_krw: 0,
+      recurrence: "once",
+      event_date: "2027-02-15",
+      ownership: "joint",
+      memo: null,
+    },
+  ],
+};
+
+const jul27 = cal.buildMonthCalendarEvents(withSchedules, 2027, 7);
+const taxJul = jul27.find((e) => e.category === "custom" && e.meta.scheduleId === "sc-tax-1");
+assert.ok(taxJul, "yearly tax should repeat in July 2027");
+assert.equal(taxJul.date, "2027-07-31");
+assert.equal(taxJul.amountKrw, 450_000);
+
+const feb27 = cal.buildMonthCalendarEvents(withSchedules, 2027, 2);
+const monFeb = feb27.find((e) => e.category === "custom" && e.meta.scheduleId === "sc-mon-1");
+assert.ok(monFeb, "monthly schedule on 31st should clamp to Feb 28");
+assert.equal(monFeb.date, "2027-02-28");
+const onceFeb = feb27.find((e) => e.category === "custom" && e.meta.scheduleId === "sc-once-1");
+assert.ok(onceFeb && onceFeb.direction === "info" && onceFeb.amountKrw === 0);
+
 console.log("calendar unit tests ok", {
   decCount: decEvents.length,
   upcomingCount: upcoming.length,

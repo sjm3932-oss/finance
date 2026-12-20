@@ -37,6 +37,7 @@ export default async function HomePage({
       depositsAll={snap.depositsAll}
       dividendsAll={calSupport.dividends}
       debtTxsAll={calSupport.debtTxs}
+      schedulesAll={calSupport.schedules}
       usdkrw={snap.usdkrw}
       snaps={snap.snaps}
       latestSnap={snap.latestSnap}
