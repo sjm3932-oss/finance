@@ -543,24 +543,64 @@ export function accountIdsForInstitution(
   return rows.map((a) => a.id);
 }
 
+export function filterDebtsForScope(
+  debts: DebtRow[],
+  opts: {
+    ownership?: string | null;
+    accountIds?: string[] | null;
+    institution?: string | null;
+    sub?: string | null;
+  }
+): DebtRow[] {
+  const own =
+    opts.ownership && ["joint", "mine", "spouse"].includes(opts.ownership)
+      ? opts.ownership
+      : null;
+  const inst =
+    opts.institution && opts.institution !== "전체"
+      ? opts.institution.trim().toLowerCase()
+      : null;
+  const hasSub = Boolean(opts.sub && opts.sub !== "전체");
+  const allow = opts.accountIds ? new Set(opts.accountIds.map(String)) : null;
+
+  return debts.filter((d) => {
+    if (own && (d.ownership || "joint") !== own) return false;
+    if (!allow && !inst) return true;
+    if (d.account_id) {
+      return allow ? allow.has(String(d.account_id)) : false;
+    }
+    if (inst && !hasSub) {
+      const lender = String(d.lender || "").trim().toLowerCase();
+      return lender.includes(inst);
+    }
+    return false;
+  });
+}
+
 export function computeNetWorth(args: {
   live: LiveHolding[];
   accounts: AccountRow[];
   otherAssets: OtherAssetRow[];
-  totalDebt: number;
+  totalDebt?: number;
+  debts?: DebtRow[];
   usdkrw: number | null;
   accountIds?: string[] | null;
   ownership?: string | null;
+  institution?: string | null;
+  sub?: string | null;
   deposits?: DepositRow[];
 }): NetWorth {
   const {
     live,
     accounts,
     otherAssets,
-    totalDebt,
+    totalDebt = 0,
+    debts: debtInput,
     usdkrw,
     accountIds = null,
     ownership = null,
+    institution = null,
+    sub = null,
     deposits: depositInput = [],
   } = args;
   const allow = accountIds ? new Set(accountIds.map(String)) : null;
@@ -568,6 +608,12 @@ export function computeNetWorth(args: {
     ownership && ["joint", "mine", "spouse"].includes(ownership)
       ? ownership
       : null;
+  const inst =
+    institution && institution !== "전체"
+      ? institution.trim().toLowerCase()
+      : null;
+  const hasSub = Boolean(sub && sub !== "전체");
+  const isAccountScoped = Boolean(allow || inst);
   const amap = new Map(accounts.map((a) => [a.id, a]));
 
   let invest = 0;
@@ -603,8 +649,7 @@ export function computeNetWorth(args: {
   const other_rows: OtherAssetRow[] = [];
   let deposits = 0;
   const deposit_rows: DepositRow[] = [];
-  // Account filter = account lens → omit household other assets / deposits
-  if (!allow) {
+  if (!isAccountScoped) {
     for (const o of otherAssets) {
       if (own && (o.ownership || "joint") !== own) continue;
       const val = Number(o.value_krw || 0);
@@ -621,10 +666,27 @@ export function computeNetWorth(args: {
       deposits += depositBalance(d);
       deposit_rows.push(d);
     }
+  } else if (inst && !hasSub) {
+    for (const d of depositInput) {
+      if (own && (d.ownership || "joint") !== own) continue;
+      const dInst = String(d.institution || "").trim().toLowerCase();
+      if (!dInst || dInst !== inst) continue;
+      deposits += depositBalance(d);
+      deposit_rows.push(d);
+    }
   }
 
-  let debt = Number(totalDebt || 0);
-  if (allow) debt = 0;
+  let debt: number;
+  if (debtInput) {
+    debt = filterDebtsForScope(debtInput, {
+      ownership: own,
+      accountIds,
+      institution,
+      sub,
+    }).reduce((s, d) => s + Number(d.principal || 0), 0);
+  } else {
+    debt = isAccountScoped ? 0 : Number(totalDebt || 0);
+  }
 
   const gross = invest + cash + deposits + other;
   return {
@@ -760,7 +822,8 @@ export function groupOtherByKind(rows: OtherAssetRow[]) {
 
 export function institutionsForOwnership(
   accounts: Array<Pick<AccountRow, "institution" | "ownership">>,
-  ownership?: string | null
+  ownership?: string | null,
+  deposits?: Array<Pick<DepositRow, "institution" | "ownership">>
 ): string[] {
   const own =
     ownership && ["joint", "mine", "spouse"].includes(ownership)
@@ -770,6 +833,12 @@ export function institutionsForOwnership(
   for (const a of accounts) {
     if (own && (a.ownership || "joint") !== own) continue;
     set.add(a.institution || "계좌");
+  }
+  for (const d of deposits || []) {
+    const name = (d.institution || "").trim();
+    if (!name) continue;
+    if (own && (d.ownership || "joint") !== own) continue;
+    set.add(name);
   }
   return [...set].sort((a, b) => a.localeCompare(b, "ko"));
 }

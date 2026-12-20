@@ -12,7 +12,7 @@ export default async function DepositsPage({
   searchParams: Promise<{ own?: string; inst?: string; sub?: string }>;
 }) {
   const sp = await searchParams;
-  const { deposits, accounts } = await loadPortfolioSnapshot(
+  const { deposits, depositsAll, accounts } = await loadPortfolioSnapshot(
     {
       ownership: sp.own,
       institution: sp.inst,
@@ -30,7 +30,7 @@ export default async function DepositsPage({
       />
 
       <Suspense fallback={null}>
-        <PortfolioFilters accounts={accounts} />
+        <PortfolioFilters accounts={accounts} deposits={depositsAll} />
       </Suspense>
 
       <DepositsPanel rows={deposits} />

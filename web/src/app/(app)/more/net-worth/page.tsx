@@ -31,6 +31,7 @@ export default async function NetWorthPage({
     cashAccounts,
     otherAssets,
     deposits,
+    depositsAll,
     usdkrw,
   } = await loadPortfolioSnapshot(
     {
@@ -47,7 +48,7 @@ export default async function NetWorthPage({
       <PageIntro subtitle="투자 · 현금(증권 예수금) · 예적금 · 기타 · 부채 상세" />
 
       <Suspense fallback={null}>
-        <PortfolioFilters accounts={accounts} />
+        <PortfolioFilters accounts={accounts} deposits={depositsAll} />
       </Suspense>
 
       <NetWorthHero nw={nw} returnPct={returnPct} />

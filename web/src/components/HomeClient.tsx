@@ -92,19 +92,17 @@ export function HomeClient({
   const computed = useMemo(() => {
     const accountIds = accountIdsForInstitution(accounts, institution, sub);
 
-    const totalDebt = debtsAll
-      .filter((d) => !ownership || (d.ownership || "joint") === ownership)
-      .reduce((s, d) => s + Number(d.principal || 0), 0);
-
     const nw = computeNetWorth({
       live: liveAll,
       accounts,
       otherAssets: otherAssetsAll,
       deposits: depositsAll,
-      totalDebt,
+      debts: debtsAll,
       usdkrw,
       accountIds,
       ownership,
+      institution,
+      sub,
     });
 
     const live = filterLiveByAccountAndOwnership(
@@ -183,15 +181,12 @@ export function HomeClient({
 
   const ownerSplit = useMemo(() => {
     const items = OWNER_BAR_META.map((m) => {
-      const debt = debtsAll
-        .filter((d) => (d.ownership || "joint") === m.key)
-        .reduce((s, d) => s + Number(d.principal || 0), 0);
       const nw = computeNetWorth({
         live: liveAll,
         accounts,
         otherAssets: otherAssetsAll,
         deposits: depositsAll,
-        totalDebt: debt,
+        debts: debtsAll,
         usdkrw,
         ownership: m.key,
       });
@@ -228,6 +223,7 @@ export function HomeClient({
       <Suspense fallback={null}>
         <PortfolioFilters
           accounts={accounts}
+          deposits={depositsAll}
           value={filters}
           onChange={setFilters}
         />

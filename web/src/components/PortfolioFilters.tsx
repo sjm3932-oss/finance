@@ -7,6 +7,7 @@ import {
   institutionsForOwnership,
   subsForInstitution,
   type AccountRow,
+  type DepositRow,
 } from "@/lib/portfolio";
 import { IconChevronDown } from "@/components/ui/Icons";
 import { filterChipClass } from "@/components/ui/Primitives";
@@ -25,12 +26,14 @@ export type FilterValue = {
 
 export function PortfolioFilters({
   accounts,
+  deposits,
   value,
   onChange,
 }: {
   accounts: Array<
     Pick<AccountRow, "id" | "institution" | "ownership" | "memo" | "currency">
   >;
+  deposits?: Array<Pick<DepositRow, "institution" | "ownership">>;
   /** Optional controlled state for instant client-side filtering (0ms). */
   value?: FilterValue;
   onChange?: (next: FilterValue) => void;
@@ -46,8 +49,9 @@ export function PortfolioFilters({
   const sub = value ? value.sub || "전체" : params.get("sub") || "전체";
 
   const childInstitutions = useMemo(
-    () => institutionsForOwnership(accounts, own === "전체" ? null : own),
-    [accounts, own]
+    () =>
+      institutionsForOwnership(accounts, own === "전체" ? null : own, deposits),
+    [accounts, deposits, own]
   );
   const childSubs = useMemo(() => {
     if (!inst || inst === "전체") return [];
@@ -96,7 +100,8 @@ export function PortfolioFilters({
   function selectOwn(nextOwn: string) {
     const children = institutionsForOwnership(
       accounts,
-      nextOwn === "전체" ? null : nextOwn
+      nextOwn === "전체" ? null : nextOwn,
+      deposits
     );
     const nextInst =
       inst !== "전체" && children.includes(inst) ? inst : "전체";
@@ -285,7 +290,9 @@ export function PortfolioFilters({
 
       {inst !== "전체" ? (
         <p className="text-[11px] text-muted">
-          계좌 필터 중에는 기타자산·예적금·부채가 순자산에서 제외됩니다.
+          {sub !== "전체"
+            ? "세부 계좌 필터 중에는 부동산·기타자산과 예적금·미연결 부채가 제외됩니다."
+            : "금융기관 필터 중에는 부동산·기타자산과 타 기관·미연결 부채가 제외됩니다."}
         </p>
       ) : null}
     </div>

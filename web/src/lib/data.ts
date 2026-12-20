@@ -11,6 +11,7 @@ import {
   computeNetWorth,
   aggregateByTicker,
   accountIdsForInstitution,
+  filterDebtsForScope,
   filterLiveByAccountAndOwnership,
   monthlySummaryStats,
   debtsDueSoon,
@@ -389,22 +390,25 @@ export async function loadPortfolioSnapshot(
   const liveAll = buildLiveHoldings(holdings, accountRows, priceRows, usdkrw);
   const accountIds = accountIdsForInstitution(accountRows, institution, sub);
 
-  let totalDebt = debts.reduce((s, d) => s + Number(d.principal || 0), 0);
-  if (ownership) {
-    totalDebt = debts
-      .filter((d) => (d.ownership || "joint") === ownership)
-      .reduce((s, d) => s + Number(d.principal || 0), 0);
-  }
+  const totalDebt = filterDebtsForScope(debts, {
+    ownership,
+    accountIds,
+    institution,
+    sub,
+  }).reduce((s, d) => s + Number(d.principal || 0), 0);
 
   const nw = computeNetWorth({
     live: liveAll,
     accounts: accountRows,
     otherAssets,
     deposits: depositsLoaded,
+    debts,
     totalDebt,
     usdkrw,
     accountIds,
     ownership,
+    institution,
+    sub,
   });
 
   const live = filterLiveByAccountAndOwnership(
@@ -507,9 +511,7 @@ export async function loadPortfolioSnapshot(
     byTicker,
     accounts: accountRows,
     institutions: institutionsFromAccounts(accountRows),
-    otherAssets: nw.other_rows.length
-      ? nw.other_rows
-      : otherAssets.filter((o) => o.asset_kind !== "deposit"),
+    otherAssets: nw.other_rows,
     otherAssetsAll: otherAssets,
     deposits: nw.deposit_rows,
     depositsAll: depositsLoaded,

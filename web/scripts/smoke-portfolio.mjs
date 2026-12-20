@@ -218,3 +218,61 @@ const paused = {
 if (depositBalance(paused) !== 7_980_000) {
   throw new Error("paused subscription should keep bank balance");
 }
+
+function filterDebtsForScope(debts, opts) {
+  const own = ["joint", "mine", "spouse"].includes(opts.ownership)
+    ? opts.ownership
+    : null;
+  const inst =
+    opts.institution && opts.institution !== "전체"
+      ? opts.institution.trim().toLowerCase()
+      : null;
+  const hasSub = Boolean(opts.sub && opts.sub !== "전체");
+  const allow = opts.accountIds ? new Set(opts.accountIds.map(String)) : null;
+
+  return debts.filter((d) => {
+    if (own && (d.ownership || "joint") !== own) return false;
+    if (!allow && !inst) return true;
+    if (d.account_id) {
+      return allow ? allow.has(String(d.account_id)) : false;
+    }
+    if (inst && !hasSub) {
+      return String(d.lender || "").trim().toLowerCase().includes(inst);
+    }
+    return false;
+  });
+}
+
+const sampleDebts = [
+  {
+    lender: "SC제일은행 FHL 주택자금대출",
+    principal: 314_596_035,
+    ownership: "mine",
+    account_id: "acct-sc",
+  },
+  {
+    lender: "한국장학재단 학자금대출",
+    principal: 16_171_230,
+    ownership: "mine",
+    account_id: null,
+  },
+];
+const scDebts = filterDebtsForScope(sampleDebts, {
+  accountIds: ["acct-sc"],
+  institution: "SC제일은행",
+});
+if (scDebts.length !== 1 || scDebts[0].principal !== 314_596_035) {
+  throw new Error("sc debt filter failed: " + JSON.stringify(scDebts));
+}
+const kisDebts = filterDebtsForScope(sampleDebts, {
+  accountIds: ["acct-kis"],
+  institution: "한국투자증권",
+});
+if (kisDebts.length !== 0) {
+  throw new Error("kis should not include sc debt");
+}
+const allDebts = filterDebtsForScope(sampleDebts, {});
+if (allDebts.length !== 2) {
+  throw new Error("unfiltered debts should include all");
+}
+console.log("debt scope smoke ok");
