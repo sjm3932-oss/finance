@@ -14,7 +14,7 @@ export default async function LoginPage() {
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-5 py-10">
       <div className="rounded-3xl border border-line bg-surface p-7 shadow-soft">
         <div className="flex items-center gap-3">
-          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[14px] bg-white shadow-sm ring-1 ring-black/5">
+          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-[14px] bg-black shadow-sm ring-1 ring-black/10 dark:ring-white/15">
             <Image
               src="/logo.png"
               alt="부자뚱 로고"

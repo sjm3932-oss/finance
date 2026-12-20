@@ -14,7 +14,6 @@ import {
   IconPie,
   IconPnl,
   IconSync,
-  IconTax,
   type IconProps,
 } from "@/components/ui";
 
@@ -57,7 +56,7 @@ const SECTIONS: { heading: string; items: MenuLink[] }[] = [
     ],
   },
   {
-    heading: "분석 · 세금",
+    heading: "분석 · AI",
     items: [
       {
         title: "손익 분석",
@@ -65,13 +64,6 @@ const SECTIONS: { heading: string; items: MenuLink[] }[] = [
         href: "/pnl",
         icon: IconPnl,
         iconTone: "bg-up-soft text-up",
-      },
-      {
-        title: "세금 계산",
-        body: "해외주식 양도차익 입력 · 예상 양도세",
-        href: "/more/tax",
-        icon: IconTax,
-        iconTone: "bg-warn-soft text-warn",
       },
       {
         title: "자산 챗 AI",

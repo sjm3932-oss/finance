@@ -20,7 +20,6 @@ import {
   IconMenu,
   IconPie,
   IconPnl,
-  IconTax,
   type IconProps,
 } from "@/components/ui/Icons";
 
@@ -87,12 +86,6 @@ const MORE_ITEMS: {
     icon: IconEdit,
   },
   { href: "/ocr", label: "OCR", match: (p) => p.startsWith("/ocr"), icon: IconCamera },
-  {
-    href: "/more/tax",
-    label: "세금",
-    match: (p) => p.startsWith("/more/tax"),
-    icon: IconTax,
-  },
 ];
 
 function isMoreSection(pathname: string) {

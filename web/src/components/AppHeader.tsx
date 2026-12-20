@@ -63,7 +63,7 @@ export function AppHeader({ name }: { name: string }) {
               href="/"
               onClick={() => markNavStart()}
               aria-label="부자뚱 홈"
-              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white shadow-sm ring-1 ring-black/5 press-icon"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-black shadow-sm ring-1 ring-black/10 dark:ring-white/15 press-icon"
             >
               <Image
                 src="/logo.png"
