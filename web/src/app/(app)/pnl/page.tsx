@@ -66,7 +66,7 @@ export default async function PnlPage({
   );
 
   const own =
-    sp.own && ["joint", "mine", "spouse"].includes(sp.own) ? sp.own : null;
+    sp.own && ["mine", "spouse"].includes(sp.own) ? sp.own : null;
   const scopedAccounts = own
     ? accounts.filter((a) => (a.ownership || "joint") === own)
     : accounts;

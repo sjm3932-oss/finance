@@ -24,7 +24,10 @@ export function DepositEditRow({ deposit }: { deposit: DepositRow & { id: string
 
   const kindLabel =
     DEPOSIT_KIND_KO[deposit.deposit_kind || ""] || deposit.deposit_kind || "예적금";
-  const ownLabel = OWNERSHIP_KO[deposit.ownership || "joint"] || "공동";
+  const ownLabel =
+    deposit.ownership === "mine" || deposit.ownership === "spouse"
+      ? OWNERSHIP_KO[deposit.ownership]
+      : null;
   const balance = depositBalance(deposit);
   const expected = depositExpectedInterest(deposit);
   const prog = installmentProgress(deposit);
@@ -41,7 +44,8 @@ export function DepositEditRow({ deposit }: { deposit: DepositRow & { id: string
             {deposit.name || "예적금"}
           </div>
           <div className="mt-0.5 text-xs font-semibold text-muted">
-            {deposit.institution || "금융기관"} · {kindLabel} · {ownLabel}
+            {deposit.institution || "금융기관"} · {kindLabel}
+            {ownLabel ? ` · ${ownLabel}` : ""}
             {rate > 0 ? ` · 연 ${rate}%` : ""}
             {prog
               ? ` · ${prog.paymentsMade}/${prog.paymentsTotal}회 · 월 ${fmtKrw(prog.monthly)}`
@@ -123,7 +127,9 @@ export function DepositEditRow({ deposit }: { deposit: DepositRow & { id: string
               <select
                 name="ownership"
                 className={inputClass}
-                defaultValue={deposit.ownership || "joint"}
+                defaultValue={
+                  deposit.ownership === "spouse" ? "spouse" : "mine"
+                }
               >
                 {OWNERSHIP_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>

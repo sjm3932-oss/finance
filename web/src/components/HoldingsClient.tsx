@@ -31,7 +31,7 @@ export function HoldingsClient({
   const [metricMode, setMetricMode] = useState<"pct" | "pnl">("pct");
 
   const ownership =
-    filters.own && ["joint", "mine", "spouse"].includes(filters.own)
+    filters.own && ["mine", "spouse"].includes(filters.own)
       ? filters.own
       : null;
   const institution =

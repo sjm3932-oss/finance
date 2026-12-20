@@ -16,7 +16,6 @@ export const DEPOSIT_KIND_OPTIONS = [
 ] as const;
 
 export const OWNERSHIP_OPTIONS = [
-  { value: "joint", label: "공동" },
   { value: "mine", label: "정명" },
   { value: "spouse", label: "지수" },
 ] as const;

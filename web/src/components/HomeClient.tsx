@@ -37,7 +37,6 @@ import {
 } from "@/lib/portfolio";
 
 const OWNER_BAR_META = [
-  { key: "joint", label: OWNERSHIP_KO.joint, color: "var(--owner-joint)" },
   { key: "mine", label: OWNERSHIP_KO.mine, color: "var(--owner-mine)" },
   { key: "spouse", label: OWNERSHIP_KO.spouse, color: "var(--owner-spouse)" },
 ] as const;
@@ -72,7 +71,7 @@ export function HomeClient({
   const [filters, setFilters] = useState<FilterValue>(initialFilters);
 
   const ownership =
-    filters.own && ["joint", "mine", "spouse"].includes(filters.own)
+    filters.own && ["mine", "spouse"].includes(filters.own)
       ? filters.own
       : null;
   const institution =
@@ -255,7 +254,7 @@ export function HomeClient({
       {isHouseholdView && ownerSplit.items.length > 1 && ownerSplit.totalGross > 0 ? (
         <Card>
           <SectionHeader
-            title="정명 · 지수 · 공동 현황"
+            title="정명 · 지수 현황"
             action={
               <span className="text-[11px] font-medium text-muted">
                 탭하여 필터
@@ -274,7 +273,7 @@ export function HomeClient({
               );
             })}
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {ownerSplit.items.map((it) => {
               const pct = (Math.max(it.gross, 0) / ownerSplit.totalGross) * 100;
               return (

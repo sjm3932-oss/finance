@@ -13,7 +13,6 @@ import { filterChipClass } from "@/components/ui/Primitives";
 
 const OWNER_OPTS = [
   { value: "전체", label: "전체", dot: null },
-  { value: "joint", label: OWNERSHIP_KO.joint, dot: "var(--owner-joint)" },
   { value: "mine", label: OWNERSHIP_KO.mine, dot: "var(--owner-mine)" },
   { value: "spouse", label: OWNERSHIP_KO.spouse, dot: "var(--owner-spouse)" },
 ] as const;

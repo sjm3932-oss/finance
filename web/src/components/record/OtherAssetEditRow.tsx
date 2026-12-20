@@ -28,7 +28,9 @@ export function OtherAssetEditRow({ asset }: { asset: EditableOtherAsset }) {
   const kindLabel =
     ASSET_KIND_KO[asset.asset_kind || ""] || asset.asset_kind || "기타";
   const ownLabel =
-    OWNERSHIP_KO[asset.ownership || "joint"] || "공동";
+    asset.ownership === "mine" || asset.ownership === "spouse"
+      ? OWNERSHIP_KO[asset.ownership]
+      : null;
   const ret = otherAssetReturn(asset);
 
   return (
@@ -39,7 +41,8 @@ export function OtherAssetEditRow({ asset }: { asset: EditableOtherAsset }) {
             {asset.name || "기타자산"}
           </div>
           <div className="mt-0.5 text-xs font-semibold text-muted">
-            {kindLabel} · {ownLabel} · 시세 {fmtKrw(asset.value_krw)}
+            {kindLabel}
+            {ownLabel ? ` · ${ownLabel}` : ""} · 시세 {fmtKrw(asset.value_krw)}
             {ret.pct !== null ? (
               <>
                 {" · "}
@@ -113,7 +116,9 @@ export function OtherAssetEditRow({ asset }: { asset: EditableOtherAsset }) {
                 <select
                   name="ownership"
                   className={inputClass}
-                  defaultValue={asset.ownership || "joint"}
+                  defaultValue={
+                    asset.ownership === "spouse" ? "spouse" : "mine"
+                  }
                 >
                   {OWNERSHIP_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>

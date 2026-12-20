@@ -275,28 +275,22 @@ export function Badge({
 }
 
 export function OwnerBadge({ ownership }: { ownership?: string | null }) {
-  const key = ownership || "joint";
-  const label = OWNERSHIP_KO[key] || key;
-  const cls =
-    key === "mine"
-      ? "bg-owner-mine-soft text-owner-mine"
-      : key === "spouse"
-        ? "bg-owner-spouse-soft text-owner-spouse"
-        : "bg-owner-joint-soft text-brand-dark";
+  if (ownership !== "mine" && ownership !== "spouse") return null;
+  const label = OWNERSHIP_KO[ownership] || ownership;
+  const isMine = ownership === "mine";
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold leading-tight ${cls}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold leading-tight ${
+        isMine
+          ? "bg-owner-mine-soft text-owner-mine"
+          : "bg-owner-spouse-soft text-owner-spouse"
+      }`}
     >
       <span
         className="h-1.5 w-1.5 rounded-full"
         style={{
-          background:
-            key === "mine"
-              ? "var(--owner-mine)"
-              : key === "spouse"
-                ? "var(--owner-spouse)"
-                : "var(--owner-joint)",
+          background: isMine ? "var(--owner-mine)" : "var(--owner-spouse)",
         }}
         aria-hidden
       />
