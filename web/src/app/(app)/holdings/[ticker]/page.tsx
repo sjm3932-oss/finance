@@ -1,11 +1,18 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import { loadTickerHistory } from "@/lib/data-insights";
 import { accountIdsForInstitution } from "@/lib/portfolio";
-import { fmtKrw, fmtMoney, fmtUnitPrice, tradeNotional } from "@/lib/money";
+import { fmtMoney, fmtUnitPrice, tradeNotional } from "@/lib/money";
 import { NetWorthTrend } from "@/components/NetWorthTrend";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
+import {
+  Badge,
+  Card,
+  CardHeader,
+  MetricTile,
+  MoneyAmount,
+  PageIntro,
+} from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -77,120 +84,107 @@ export default async function HoldingDetailPage({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-muted">
-            <Link href={backHref} className="text-brand">
-              보유
-            </Link>{" "}
-            / {ticker}
-          </p>
-          <h1 className="mt-1 truncate text-xl font-extrabold tracking-tight">
-            {agg?.name || ticker}
-          </h1>
-          <p className="mt-0.5 text-xs text-muted">
-            {agg?.institution || "보유"} · {agg?.qty?.toLocaleString("ko-KR") || 0}주
-            {agg?.ccy ? ` · ${agg.ccy}` : ""}
-          </p>
-        </div>
-        <Link
-          href="/record?tab=flows"
-          prefetch
-          className="shrink-0 rounded-xl bg-brand px-3 py-2 text-xs font-extrabold text-white transition active:scale-95"
-        >
-          매매·배당 기록
-        </Link>
-      </div>
+      <PageIntro
+        breadcrumb={{ label: "보유", href: backHref, current: ticker }}
+        subtitle={`${agg?.institution || "보유"} · ${agg?.qty?.toLocaleString("ko-KR") || 0}주${agg?.ccy ? ` · ${agg.ccy}` : ""}`}
+        action={{ label: "매매·배당 기록", href: "/record?tab=flows" }}
+      />
 
       {agg ? (
-        <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-bold text-muted">평가금액</span>
-            <SignedPct value={agg.return_pct} className="text-xs" />
+        <Card padding="lg">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="truncate text-base font-extrabold tracking-tight text-ink">
+              {agg.name || ticker}
+            </h1>
+            <span className="inline-flex shrink-0 items-center rounded-full bg-surface-subtle px-2.5 py-0.5 ring-1 ring-line">
+              <SignedPct value={agg.return_pct} className="text-[11px]" />
+            </span>
           </div>
-          <div className="sensitive-num mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-ink">
-            {fmtKrw(agg.value_krw)}
+          <div className="mt-1.5 leading-tight">
+            <MoneyAmount amount={agg.value_krw} className="text-[28px]" />
           </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
             <span>평가손익</span>
             <SignedAmount amount={agg.pnl_krw} className="text-xs" />
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3">
-            <div className="rounded-xl bg-canvas/70 px-3 py-2">
-              <div className="text-[11px] font-semibold text-muted">매수원금</div>
-              <div className="sensitive-num mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-                {fmtKrw(agg.cost_krw)}
-              </div>
-            </div>
-            <div className="rounded-xl bg-canvas/70 px-3 py-2">
-              <div className="text-[11px] font-semibold text-muted">평균매입가</div>
-              <div className="sensitive-num mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-                {fmtUnitPrice(agg.avg, agg.ccy)}
-                <span className="ml-0.5 text-[11px] font-semibold text-muted">
-                  {agg.ccy}
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3.5">
+            <MetricTile
+              label="매수원금"
+              value={<MoneyAmount amount={agg.cost_krw} className="text-sm" />}
+            />
+            <MetricTile
+              label="평균매입가"
+              value={
+                <span className="sensitive-num text-sm font-extrabold tabular-nums text-ink">
+                  {fmtUnitPrice(agg.avg, agg.ccy)}
+                  <span className="ml-0.5 text-[11px] font-semibold text-muted">
+                    {agg.ccy}
+                  </span>
                 </span>
-              </div>
-            </div>
-            <div className="rounded-xl bg-canvas/70 px-3 py-2">
-              <div className="text-[11px] font-semibold text-muted">현재가</div>
-              <div className="sensitive-num mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-                {fmtUnitPrice(agg.price, agg.ccy)}
-                <span className="ml-0.5 text-[11px] font-semibold text-muted">
-                  {agg.ccy}
+              }
+            />
+            <MetricTile
+              label="현재가"
+              value={
+                <span className="sensitive-num text-sm font-extrabold tabular-nums text-ink">
+                  {fmtUnitPrice(agg.price, agg.ccy)}
+                  <span className="ml-0.5 text-[11px] font-semibold text-muted">
+                    {agg.ccy}
+                  </span>
                 </span>
-              </div>
-            </div>
-            <div className="rounded-xl bg-canvas/70 px-3 py-2">
-              <div className="text-[11px] font-semibold text-muted">보유 수량</div>
-              <div className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-                {agg.qty.toLocaleString("ko-KR")}주
-              </div>
-            </div>
+              }
+            />
+            <MetricTile
+              label="보유 수량"
+              value={
+                <span className="text-sm font-extrabold tabular-nums text-ink">
+                  {agg.qty.toLocaleString("ko-KR")}주
+                </span>
+              }
+            />
           </div>
-        </section>
+        </Card>
       ) : null}
 
       {rows.length > 1 ? (
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
-          <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-            계좌별 ({rows.length})
-          </div>
+        <Card padding="none" overflow>
+          <CardHeader title="계좌별" count={rows.length} />
           {rows.map((r) => (
             <div
               key={r.account_id}
               className="flex justify-between border-b border-line px-4 py-3 last:border-b-0"
             >
               <div>
-                <div className="text-sm font-extrabold">{r.institution}</div>
+                <div className="text-sm font-extrabold text-ink">{r.institution}</div>
                 <div className="text-xs text-muted tabular-nums">
                   {r.qty.toLocaleString("ko-KR")}주 · 평단{" "}
                   {fmtUnitPrice(r.avg, r.ccy)}
                 </div>
               </div>
               <div className="text-right">
-                <div className="sensitive-num text-sm font-extrabold tabular-nums">
-                  {fmtKrw(r.value_krw)}
+                <div>
+                  <MoneyAmount amount={r.value_krw} className="text-sm" />
                 </div>
                 <SignedPct value={r.return_pct} className="text-[11px]" />
               </div>
             </div>
           ))}
-        </section>
+        </Card>
       ) : null}
 
       {snaps.length >= 2 ? (
         <NetWorthTrend snaps={snaps} title="평가액 추이" />
       ) : (
-        <p className="text-xs text-muted">
-          종목 평가액 추이 스냅샷이 아직 없습니다.
-        </p>
+        <Card>
+          <p className="text-xs text-muted">
+            종목 평가액 추이 스냅샷이 아직 없습니다.
+          </p>
+        </Card>
       )}
 
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
-        <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-          매매 이력 ({histTrades.length})
-        </div>
+      <Card padding="none" overflow>
+        <CardHeader title="매매 이력" count={histTrades.length} />
         {histTrades.map((t, i) => (
           <div
             key={i}
@@ -198,15 +192,9 @@ export default async function HoldingDetailPage({
           >
             <div>
               <div className="flex items-center gap-1.5">
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    t.trade_type === "sell"
-                      ? "bg-blue-500/10 text-down"
-                      : "bg-rose-500/10 text-up"
-                  }`}
-                >
+                <Badge tone={t.trade_type === "sell" ? "down" : "up"}>
                   {t.trade_type === "sell" ? "매도" : "매수"}
-                </span>
+                </Badge>
                 <span className="text-xs font-bold tabular-nums text-muted">
                   {String(t.trade_date).slice(0, 10)}
                 </span>
@@ -236,19 +224,17 @@ export default async function HoldingDetailPage({
         {!histTrades.length ? (
           <p className="px-4 py-6 text-center text-sm text-muted">매매 이력 없음</p>
         ) : null}
-      </section>
+      </Card>
 
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
-        <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-          배당 이력 ({histDividends.length})
-        </div>
+      <Card padding="none" overflow>
+        <CardHeader title="배당 이력" count={histDividends.length} />
         {histDividends.map((d, i) => (
           <div
             key={i}
             className="flex justify-between border-b border-line px-4 py-3 last:border-b-0"
           >
             <div>
-              <div className="text-sm font-extrabold tabular-nums">
+              <div className="text-sm font-extrabold tabular-nums text-ink">
                 {String(d.pay_date).slice(0, 10)}
               </div>
               <div className="text-xs text-muted">{d.memo || "배당"}</div>
@@ -263,7 +249,7 @@ export default async function HoldingDetailPage({
         {!histDividends.length ? (
           <p className="px-4 py-6 text-center text-sm text-muted">배당 이력 없음</p>
         ) : null}
-      </section>
+      </Card>
     </div>
   );
 }

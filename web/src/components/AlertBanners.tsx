@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { WealthAlert } from "@/lib/portfolio";
+import { IconClose } from "@/components/ui/Icons";
 
 export function AlertBanners({ alerts }: { alerts: WealthAlert[] }) {
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -20,14 +21,14 @@ export function AlertBanners({ alerts }: { alerts: WealthAlert[] }) {
           <div
             key={a.id}
             className={`relative flex items-start gap-2.5 rounded-2xl border bg-surface px-3.5 py-3 shadow-soft ${
-              isWarn ? "border-amber-300/70 dark:border-amber-500/40" : "border-line"
+              isWarn ? "border-warn-line" : "border-line"
             }`}
           >
             <span
               aria-hidden
               className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
                 isWarn
-                  ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                  ? "bg-warn-soft text-warn"
                   : "bg-brand-soft text-brand-dark"
               }`}
             >
@@ -47,16 +48,9 @@ export function AlertBanners({ alerts }: { alerts: WealthAlert[] }) {
               type="button"
               onClick={() => setDismissed((prev) => [...prev, a.id])}
               aria-label="알림 닫기"
-              className="-mr-1 -mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-canvas hover:text-ink"
+              className="-mr-1 -mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-subtle hover:text-ink press-icon"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <path
-                  d="M6 6l12 12M18 6L6 18"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <IconClose size={14} />
             </button>
           </div>
         );

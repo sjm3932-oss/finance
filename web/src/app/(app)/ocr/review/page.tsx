@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { OcrReviewPanel } from "@/components/OcrReviewPanel";
+import { PageIntro } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -31,19 +31,11 @@ export default async function OcrReviewPage({
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-xs font-bold text-muted">
-          <Link href="/ocr" className="text-brand">
-            OCR
-          </Link>{" "}
-          / 검토
-        </p>
-        <h1 className="mt-1 text-xl font-extrabold tracking-tight">OCR 승인</h1>
-        <p className="mt-1 text-sm text-muted">
-          pending/failed만 표시 · 승인 시 DB 트리거가 반영
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageIntro
+        breadcrumb={{ label: "OCR", href: "/ocr", current: "검토·승인" }}
+        subtitle="대기·실패 항목만 표시 · 승인 시 DB 트리거가 자동 반영"
+      />
       <OcrReviewPanel items={items} focusId={sp.id} />
     </div>
   );

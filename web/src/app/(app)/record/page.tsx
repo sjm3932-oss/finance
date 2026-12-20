@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { AccountForms } from "@/components/record/AccountForms";
 import { WealthForms } from "@/components/record/WealthForms";
 import { FlowForms } from "@/components/record/FlowForms";
@@ -6,6 +5,7 @@ import { DepositForms } from "@/components/record/DepositForms";
 import { DebtForms } from "@/components/record/DebtForms";
 import { TossSyncPanel } from "@/components/TossSyncPanel";
 import { HankookSyncPanel } from "@/components/HankookSyncPanel";
+import { PageIntro, SegmentedNav } from "@/components/ui";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -55,39 +55,21 @@ export default async function RecordPage({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-2">
-        <p className="text-xs text-muted">
-          자동 동기화 또는 수기 입력 · 캡처 인식은{" "}
-          <Link href="/ocr" className="font-bold text-brand">
-            OCR 등록 ›
-          </Link>
-        </p>
-      </div>
+      <PageIntro
+        subtitle="자동 동기화 또는 수기 입력으로 자산을 최신 상태로 유지합니다."
+        action={{ label: "OCR 등록", href: "/ocr", tone: "subtle" }}
+      />
 
-      <div
-        className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 no-scrollbar"
-        role="tablist"
-        aria-label="기록 항목"
-      >
-        {TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <Link
-              key={t.id}
-              href={`/record?tab=${t.id}`}
-              role="tab"
-              aria-selected={active}
-              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                active
-                  ? "bg-brand text-white shadow-sm"
-                  : "bg-surface text-muted ring-1 ring-line hover:text-ink"
-              }`}
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-      </div>
+      <SegmentedNav
+        label="기록 항목"
+        scrollable
+        items={TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          href: `/record?tab=${t.id}`,
+          active: tab === t.id,
+        }))}
+      />
 
       {tab === "toss" ? <TossSyncPanel /> : null}
       {tab === "hankook" ? <HankookSyncPanel /> : null}

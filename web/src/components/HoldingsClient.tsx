@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import { HoldingList } from "@/components/HoldingList";
 import { PortfolioFilters, type FilterValue } from "@/components/PortfolioFilters";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
-import { fmtKrw } from "@/lib/money";
+import { Card, IconSearch, MoneyAmount, filterChipClass } from "@/components/ui";
 import {
   accountIdsForInstitution,
   aggregateByTicker,
@@ -89,21 +89,23 @@ export function HoldingsClient({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <div className="flex items-baseline justify-between gap-2">
+      <Card padding="lg">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-muted">
             투자자산 · {totalCount}종목
           </span>
-          <SignedPct value={returnPct} className="text-xs" />
+          <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 ring-1 ring-line">
+            <SignedPct value={returnPct} className="text-[11px]" />
+          </span>
         </div>
-        <div className="sensitive-num mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-ink">
-          {fmtKrw(totalValue)}
+        <div className="mt-1.5 leading-tight">
+          <MoneyAmount amount={totalValue} className="text-[28px]" />
         </div>
-        <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
           <span>평가손익</span>
           <SignedAmount amount={totalPnl} className="text-xs" />
         </div>
-      </div>
+      </Card>
 
       <Suspense fallback={null}>
         <PortfolioFilters
@@ -113,36 +115,24 @@ export function HoldingsClient({
         />
       </Suspense>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <div className="relative">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden
+          <IconSearch
+            size={16}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-          >
-            <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
-            <path
-              d="m20 20-3.5-3.5"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
+          />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="종목명 · 티커 · 증권사 검색"
             aria-label="보유 종목 검색"
-            className="min-h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm font-semibold text-ink placeholder:font-normal placeholder:text-muted outline-none focus:border-brand"
+            className="min-h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm font-semibold text-ink placeholder:font-normal placeholder:text-muted focus:border-brand"
           />
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1">
+          <div className="flex gap-1.5">
             {(
               [
                 ["value", "평가액순"],
@@ -154,11 +144,9 @@ export function HoldingsClient({
                 key={k}
                 type="button"
                 onClick={() => setSortBy(k)}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition press-card ${filterChipClass(
                   sortBy === k
-                    ? "bg-brand text-white"
-                    : "bg-surface text-muted ring-1 ring-line hover:text-ink"
-                }`}
+                )}`}
               >
                 {label}
               </button>
@@ -169,7 +157,7 @@ export function HoldingsClient({
             onClick={() =>
               setMetricMode((m) => (m === "pct" ? "pnl" : "pct"))
             }
-            className="shrink-0 rounded-lg bg-surface px-2.5 py-1.5 text-[11px] font-bold text-ink ring-1 ring-line transition active:scale-95"
+            className="shrink-0 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-ink ring-1 ring-line press-card"
           >
             {metricMode === "pct" ? "수익률 % ⇄" : "손익금 ₩ ⇄"}
           </button>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HeaderPrefButtons } from "@/components/AppPrefs";
 import { NavBusyBar, markNavStart } from "@/components/navBusy";
+import { IconBack, IconPlus } from "@/components/ui/Icons";
 
 function pageTitleFor(pathname: string): string | null {
   if (pathname === "/") return null;
@@ -53,30 +54,16 @@ export function AppHeader({ name }: { name: string }) {
               type="button"
               onClick={goBack}
               aria-label="이전 화면"
-              className="-ml-1 flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink transition-transform active:scale-90 active:bg-line/60"
+              className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink press-icon active:bg-line/60"
             >
-              <svg
-                width="21"
-                height="21"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden
-              >
-                <path
-                  d="M15 6l-6 6 6 6"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <IconBack size={20} />
             </button>
           ) : (
             <Link
               href="/"
               onClick={() => markNavStart()}
               aria-label="부자뚱 홈"
-              className="flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center overflow-hidden rounded-[11px] bg-white shadow-sm ring-1 ring-black/5 transition-transform active:scale-90"
+              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white shadow-sm ring-1 ring-black/5 press-icon"
             >
               <Image
                 src="/logo.png"
@@ -116,16 +103,9 @@ export function AppHeader({ name }: { name: string }) {
               onClick={() => markNavStart()}
               aria-label="빠른 기록"
               title="기록하기"
-              className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full bg-brand text-white shadow-sm transition active:scale-90"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-white shadow-sm press-icon"
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <path
-                  d="M12 5v14M5 12h14"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <IconPlus size={18} />
             </Link>
           ) : null}
         </div>

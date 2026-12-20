@@ -4,8 +4,14 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { buildTreemapLeaves, returnColor, type TreemapLeaf } from "@/lib/insights";
 import type { LiveHolding } from "@/lib/portfolio";
-import { fmtKrw, fmtPctArrow } from "@/lib/money";
+import { fmtPctArrow } from "@/lib/money";
 import { SignedPct } from "@/components/SignedValue";
+import {
+  Card,
+  IconChevronRight,
+  MoneyAmount,
+  filterChipClass,
+} from "@/components/ui";
 
 function layoutStrip(
   leaves: TreemapLeaf[],
@@ -57,19 +63,23 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
 
   if (!leaves.length) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">자산 배분 트리맵</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          자산 배분 트리맵
+        </h2>
         <p className="mt-2 text-sm text-muted">표시할 보유가 없습니다.</p>
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+    <Card>
       <div className="flex items-end justify-between gap-2">
         <div>
-          <h2 className="text-base font-extrabold tracking-tight">자산 배분 트리맵</h2>
-          <p className="mt-0.5 text-xs text-muted">
+          <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+            자산 배분 트리맵
+          </h2>
+          <p className="mt-0.5 text-[11px] text-muted">
             크기=평가액 · 색=수익률 · 블록 탭으로 상세
           </p>
         </div>
@@ -88,11 +98,9 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
                 setMode(id);
                 setSelectedId(null);
               }}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
                 mode === id
-                  ? "bg-brand text-white"
-                  : "bg-canvas text-muted hover:text-ink"
-              }`}
+              )}`}
             >
               {label}
             </button>
@@ -156,15 +164,13 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
       </svg>
 
       {selected ? (
-        <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-canvas px-3 py-2.5">
+        <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-surface-subtle px-3 py-2.5">
           <div className="min-w-0">
             <div className="truncate text-sm font-extrabold text-ink">
               {selected.path.join(" · ")}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted tabular-nums">
-              <span className="sensitive-num font-bold text-ink">
-                {fmtKrw(selected.value)}
-              </span>
+              <MoneyAmount amount={selected.value} className="text-xs" />
               <span>
                 비중{" "}
                 {totalValue > 0
@@ -177,17 +183,18 @@ export function AllocationTreemap({ live }: { live: LiveHolding[] }) {
           <Link
             href={`/holdings/${encodeURIComponent(selected.ticker)}`}
             prefetch
-            className="shrink-0 rounded-lg bg-brand px-2.5 py-1.5 text-xs font-extrabold text-white"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-xl bg-brand px-2.5 py-1.5 text-xs font-extrabold text-white press-card"
           >
-            상세 ›
+            <span>상세</span>
+            <IconChevronRight size={13} />
           </Link>
         </div>
       ) : (
         <p className="mt-2 text-[11px] text-muted tabular-nums">
-          합계 <span className="sensitive-num">{fmtKrw(totalValue)}</span> ·{" "}
+          합계 <MoneyAmount amount={totalValue} className="text-[11px]" tone="muted" /> ·{" "}
           {leaves.length}개 항목
         </p>
       )}
-    </section>
+    </Card>
   );
 }

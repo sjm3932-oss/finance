@@ -191,8 +191,8 @@ function PayFields({
         <div
           className={`rounded-xl border px-3 py-2.5 text-xs ${
             preview.invalid
-              ? "border-up/40 bg-rose-50 text-up"
-              : "border-line bg-canvas text-muted"
+              ? "border-up/40 bg-up-soft text-up"
+              : "border-line bg-surface-subtle text-muted"
           }`}
         >
           <div className="flex items-center justify-between font-bold">

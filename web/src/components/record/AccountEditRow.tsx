@@ -144,7 +144,7 @@ export function AccountEditRow({
             <button
               type="submit"
               disabled={deleting}
-              className="w-full rounded-xl bg-rose-50 px-4 py-3 text-sm font-extrabold text-up transition hover:bg-rose-100 disabled:opacity-60"
+              className="w-full rounded-xl bg-up-soft px-4 py-3 text-sm font-extrabold text-up transition hover:opacity-90 press-card disabled:opacity-60"
             >
               {deleting ? "삭제 중…" : "계좌 삭제"}
             </button>

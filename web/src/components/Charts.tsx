@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fmtCompactKrw, fmtKrw } from "@/lib/money";
 import { FlowAmount, SignedAmount } from "@/components/SignedValue";
+import { Card, MoneyAmount, filterChipClass } from "@/components/ui";
 
 export function SimpleBarChart({
   title,
@@ -15,38 +16,41 @@ export function SimpleBarChart({
 }) {
   if (!bars.length) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         <p className="mt-2 text-sm text-muted">표시할 데이터가 없습니다.</p>
-      </section>
+      </Card>
     );
   }
 
   const max = Math.max(...bars.map((b) => Math.abs(b.value)), 1);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
-      {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
-      <div className="mt-3 space-y-2">
+    <Card>
+      <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+        {title}
+      </h2>
+      {subtitle ? (
+        <p className="mt-0.5 text-[11px] text-muted">{subtitle}</p>
+      ) : null}
+      <div className="mt-3 space-y-2.5">
         {bars.map((b, i) => {
           const pct = (Math.abs(b.value) / max) * 100;
           const positive = b.value >= 0;
-          const color =
-            b.color || (positive ? "var(--up)" : "var(--down)");
+          const color = b.color || (positive ? "var(--up)" : "var(--down)");
           return (
             <div key={`${b.label}-${i}`}>
               <div className="mb-1 flex items-center justify-between text-xs">
-                <span className="font-bold text-muted">{b.label}</span>
+                <span className="truncate font-bold text-muted">{b.label}</span>
                 {signed ? (
                   <SignedAmount amount={b.value} className="text-xs" />
                 ) : (
-                  <span className="font-extrabold tracking-tight">
-                    {fmtKrw(b.value)}
-                  </span>
+                  <MoneyAmount amount={b.value} className="text-xs" />
                 )}
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-canvas">
+              <div className="h-2 overflow-hidden rounded-full bg-surface-subtle">
                 <div
                   className="h-full rounded-full"
                   style={{ width: `${pct}%`, background: color }}
@@ -56,7 +60,7 @@ export function SimpleBarChart({
           );
         })}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -69,19 +73,23 @@ export function MonthlyFlowChart({
 }) {
   if (!months.length) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         <p className="mt-2 text-sm text-muted">표시할 데이터가 없습니다.</p>
-      </section>
+      </Card>
     );
   }
 
   const max = Math.max(...months.map((m) => m.inflow + m.outflow), 1);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+    <Card>
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         <div className="flex shrink-0 items-center gap-2 text-[11px] font-bold">
           <span className="inline-flex items-center gap-1 text-up">
             <span className="h-2 w-2 rounded-full bg-up" />
@@ -106,20 +114,17 @@ export function MonthlyFlowChart({
                 <FlowAmount amount={net} signedNet className="text-xs" />
               </div>
               <div
-                className="flex h-2.5 overflow-hidden rounded-full bg-canvas"
+                className="flex h-2.5 overflow-hidden rounded-full bg-surface-subtle"
                 role="img"
                 aria-label={`${m.label} 유입 ${fmtKrw(m.inflow)}, 유출 ${fmtKrw(m.outflow)}`}
               >
-                <div
-                  className="h-full bg-up"
-                  style={{ width: `${inPct}%` }}
-                />
+                <div className="h-full bg-up" style={{ width: `${inPct}%` }} />
                 <div
                   className="h-full bg-down"
                   style={{ width: `${outPct}%` }}
                 />
               </div>
-              <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
+              <div className="sensitive-num mt-1 flex items-center justify-between text-[10px] font-bold tabular-nums">
                 <span className="text-up">↑ {fmtKrw(m.inflow)}</span>
                 <span className="text-down">↓ {fmtKrw(m.outflow)}</span>
               </div>
@@ -127,7 +132,7 @@ export function MonthlyFlowChart({
           );
         })}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -152,10 +157,12 @@ export function DualLineChart({
   const all = [...a, ...b].map((p) => p.value);
   if (!a.length) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         <p className="mt-2 text-sm text-muted">비교할 데이터가 없습니다.</p>
-      </section>
+      </Card>
     );
   }
   const min = Math.min(...all, 95);
@@ -165,8 +172,7 @@ export function DualLineChart({
   function poly(points: { date: string; value: number }[]) {
     return points
       .map((p, i) => {
-        const x =
-          pad + (i * (w - pad * 2)) / Math.max(points.length - 1, 1);
+        const x = pad + (i * (w - pad * 2)) / Math.max(points.length - 1, 1);
         const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
         return `${x},${y}`;
       })
@@ -174,20 +180,26 @@ export function DualLineChart({
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
-      {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
+    <Card>
+      <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+        {title}
+      </h2>
+      {subtitle ? (
+        <p className="mt-0.5 text-[11px] text-muted">{subtitle}</p>
+      ) : null}
       <svg viewBox={`0 0 ${w} ${h}`} className="mt-3 h-28 w-full">
         <polyline
           fill="none"
           stroke="var(--brand)"
           strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
           points={poly(a)}
         />
         {b.length ? (
           <polyline
             fill="none"
-            stroke="#9CA3AF"
+            stroke="var(--muted)"
             strokeWidth="2"
             strokeDasharray="4 3"
             points={poly(b)}
@@ -198,7 +210,7 @@ export function DualLineChart({
         <span className="text-brand">{aLabel}</span>
         {b.length ? <span>{bLabel}</span> : null}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -217,11 +229,13 @@ export function TimeSeriesBarChart({
 }) {
   if (!bars.length) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         {windows?.length ? <PeriodChips windows={windows} /> : null}
         <p className="mt-2 text-sm text-muted">표시할 데이터가 없습니다.</p>
-      </section>
+      </Card>
     );
   }
 
@@ -243,18 +257,20 @@ export function TimeSeriesBarChart({
   const total = bars.reduce((s, b) => s + b.value, 0);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+    <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
-          {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
+          <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+            {title}
+          </h2>
+          {subtitle ? (
+            <p className="mt-0.5 text-[11px] text-muted">{subtitle}</p>
+          ) : null}
         </div>
         {signed ? (
           <SignedAmount amount={total} className="shrink-0 text-sm" />
         ) : (
-          <span className="shrink-0 text-sm font-extrabold tracking-tight">
-            {fmtKrw(total)}
-          </span>
+          <MoneyAmount amount={total} className="shrink-0 text-sm" />
         )}
       </div>
       {windows?.length ? <PeriodChips windows={windows} /> : null}
@@ -280,7 +296,11 @@ export function TimeSeriesBarChart({
           const top = Math.min(y1, zeroY);
           const height = b.value === 0 ? 0 : Math.max(Math.abs(y1 - zeroY), 2);
           const color =
-            b.value > 0 ? "var(--up)" : b.value < 0 ? "var(--down)" : "#D1D5DB";
+            b.value > 0
+              ? "var(--up)"
+              : b.value < 0
+                ? "var(--down)"
+                : "var(--line)";
           const labelY = H - 10;
           return (
             <g key={b.key}>
@@ -290,7 +310,7 @@ export function TimeSeriesBarChart({
                   y={top}
                   width={barW}
                   height={height}
-                  rx="2"
+                  rx="2.5"
                   fill={color}
                 />
               ) : null}
@@ -300,7 +320,7 @@ export function TimeSeriesBarChart({
                 textAnchor="middle"
                 fontSize="8.5"
                 fontWeight="700"
-                fill="#6B7280"
+                fill="var(--muted)"
               >
                 {b.label}
               </text>
@@ -318,7 +338,7 @@ export function TimeSeriesBarChart({
               className="flex items-baseline justify-between gap-1 text-[11px]"
             >
               <span className="font-bold text-muted">{b.label}</span>
-              <span className={`font-extrabold tabular-nums ${tone}`}>
+              <span className={`sensitive-num font-extrabold tabular-nums ${tone}`}>
                 {b.value === 0
                   ? "—"
                   : `${b.value > 0 ? "↑" : "↓"} ${fmtCompactKrw(b.value)}`}
@@ -327,7 +347,7 @@ export function TimeSeriesBarChart({
           );
         })}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -342,12 +362,11 @@ export function PeriodChips({
         <Link
           key={w.id}
           href={w.href}
+          prefetch
           aria-current={w.active ? "page" : undefined}
-          className={`inline-flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+          className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
             w.active
-              ? "bg-brand text-white"
-              : "bg-canvas text-muted ring-1 ring-line"
-          }`}
+          )}`}
         >
           {w.label}
         </Link>

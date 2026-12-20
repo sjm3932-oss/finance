@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { invokeEdge } from "@/lib/edge";
 import { Field, inputClass } from "@/components/record/FormUI";
+import { Badge, Card, StatusBanner } from "@/components/ui";
 
 const DEFAULT_ACCOUNTS = "64209634-01,64209634-21,64209634-22,64209634-29";
 
@@ -153,8 +154,13 @@ export function HankookSyncPanel() {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-4 shadow-soft">
-      <div className="font-extrabold tracking-tight">한국투자증권 동기화</div>
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          한국투자증권 동기화
+        </h2>
+        {configured ? <Badge tone="brand">연동됨</Badge> : null}
+      </div>
       <p className="mt-1 text-sm text-muted">
         SSH 키나 Cloud Shell이 필요 없습니다.{" "}
         <a
@@ -206,7 +212,7 @@ export function HankookSyncPanel() {
       </div>
 
       {configured ? (
-        <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-sm font-semibold">
+        <p className="mt-3 rounded-xl bg-surface-subtle px-3 py-2 text-sm font-semibold text-ink">
           저장됨
           {masked ? <span className="ml-2 font-mono text-xs text-muted">{masked}</span> : null}
         </p>
@@ -219,7 +225,7 @@ export function HankookSyncPanel() {
           type="button"
           onClick={save}
           disabled={pending}
-          className="rounded-xl bg-canvas px-4 py-3 text-sm font-extrabold text-ink ring-1 ring-line transition hover:bg-white disabled:opacity-60"
+          className="rounded-xl bg-surface-subtle px-4 py-3 text-sm font-extrabold text-ink ring-1 ring-line transition hover:bg-canvas press-card disabled:opacity-60"
         >
           {pending ? "처리 중…" : "키 저장"}
         </button>
@@ -227,7 +233,7 @@ export function HankookSyncPanel() {
           type="button"
           onClick={sync}
           disabled={pending}
-          className="rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:opacity-60"
+          className="rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark press-card disabled:opacity-60"
         >
           {pending ? "처리 중…" : "지금 동기화"}
         </button>
@@ -238,15 +244,15 @@ export function HankookSyncPanel() {
         또는 워커가 같은 DB 키를 읽습니다.
       </p>
       {msg ? (
-        <p role="status" className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-dark">
+        <StatusBanner tone="success" className="mt-2.5">
           {msg}
-        </p>
+        </StatusBanner>
       ) : null}
       {err ? (
-        <p role="status" className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-up">
+        <StatusBanner tone="error" className="mt-2.5">
           {err}
-        </p>
+        </StatusBanner>
       ) : null}
-    </div>
+    </Card>
   );
 }

@@ -27,7 +27,7 @@ export default function AppError({
         <button
           type="button"
           onClick={reset}
-          className="mt-5 w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white"
+          className="mt-5 w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark press-card"
         >
           다시 시도
         </button>

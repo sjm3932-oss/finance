@@ -2,10 +2,11 @@
 
 import { useId, useMemo, useState } from "react";
 import { daysAgoKst } from "@/lib/dates";
-import { fmtCompactKrw, fmtKrw } from "@/lib/money";
+import { fmtCompactKrw } from "@/lib/money";
 import type { DailySnap } from "@/lib/portfolio";
 import { DualLineChart } from "@/components/Charts";
 import { SignedAmount } from "@/components/SignedValue";
+import { Card, MoneyAmount, filterChipClass } from "@/components/ui";
 
 export function NetWorthTrend({
   snaps,
@@ -40,12 +41,14 @@ export function NetWorthTrend({
 
   if (points.length < 2) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+      <Card>
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          {title}
+        </h2>
         <p className="mt-2 text-sm text-muted">
           스냅샷이 쌓이면 추이가 표시됩니다.
         </p>
-      </section>
+      </Card>
     );
   }
 
@@ -99,10 +102,12 @@ export function NetWorthTrend({
 
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+      <Card>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-extrabold tracking-tight">{title}</h2>
+            <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+              {title}
+            </h2>
             <p className="mt-0.5 text-xs text-muted tabular-nums">
               {inspected
                 ? `${inspected.date} 기준`
@@ -111,15 +116,15 @@ export function NetWorthTrend({
           </div>
           <div className="shrink-0 text-right">
             {inspected ? (
-              <div className="sensitive-num text-sm font-extrabold tabular-nums text-ink">
-                {fmtKrw(inspected.value)}
+              <div>
+                <MoneyAmount amount={inspected.value} className="text-sm" />
               </div>
             ) : null}
             <SignedAmount amount={change} className={inspected ? "text-xs" : "text-sm"} />
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-2">
+        <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex gap-1">
             {[3, 6, 12, 36].map((m) => (
               <button
@@ -129,11 +134,9 @@ export function NetWorthTrend({
                   setMonths(m);
                   setActiveIdx(null);
                 }}
-                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
                   months === m
-                    ? "bg-brand text-white"
-                    : "bg-canvas text-muted hover:text-ink"
-                }`}
+                )}`}
               >
                 {m}M
               </button>
@@ -144,17 +147,15 @@ export function NetWorthTrend({
                 setMonths(null);
                 setActiveIdx(null);
               }}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
                 months === null
-                  ? "bg-brand text-white"
-                  : "bg-canvas text-muted hover:text-ink"
-              }`}
+              )}`}
             >
               전체
             </button>
           </div>
           <span className="text-[10px] font-medium text-muted">
-            차트 터치로 일자 확인
+            터치로 일자 확인
           </span>
         </div>
 
@@ -250,7 +251,7 @@ export function NetWorthTrend({
           <span className="sensitive-num">최저 {fmtCompactKrw(min)}</span>
           <span className="sensitive-num">최고 {fmtCompactKrw(max)}</span>
         </div>
-      </section>
+      </Card>
 
       {benchmark && benchmark.portfolio.length > 1 ? (
         <DualLineChart

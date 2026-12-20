@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { invokeEdge } from "@/lib/edge";
 import { Field, inputClass, Panel } from "@/components/record/FormUI";
+import { IconUpload, StatusBanner, filterChipClass } from "@/components/ui";
 
 type Account = { id: string; institution: string | null };
 
@@ -105,8 +106,8 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
         <label
           className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
             previewUrl
-              ? "border-brand/50 bg-brand-soft/30"
-              : "border-line bg-canvas/70 hover:border-brand/50"
+              ? "border-brand/50 bg-brand-soft"
+              : "border-line bg-surface-subtle hover:border-brand/50"
           } ${pending ? "pointer-events-none opacity-60" : ""}`}
         >
           <input
@@ -136,15 +137,7 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
           ) : (
             <>
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand-dark">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-                  <path
-                    d="M4 16.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5M12 4v11m0-11-4 4m4-4 4 4"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <IconUpload size={20} />
               </div>
               <p className="mt-2.5 text-sm font-extrabold text-ink">
                 스크린샷 선택하기
@@ -170,11 +163,9 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
                   disabled={pending}
                   aria-pressed={active}
                   onClick={() => setDocType(dt.id)}
-                  className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition press-card ${filterChipClass(
                     active
-                      ? "bg-brand text-white"
-                      : "bg-canvas text-muted ring-1 ring-line hover:text-ink"
-                  }`}
+                  )}`}
                 >
                   {dt.label}
                 </button>
@@ -208,14 +199,14 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
         </button>
       </form>
       {msg ? (
-        <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-dark">
+        <StatusBanner tone="success" className="mt-3">
           {msg}
-        </p>
+        </StatusBanner>
       ) : null}
       {err ? (
-        <p className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm font-semibold text-up">
+        <StatusBanner tone="error" className="mt-3">
           {err}
-        </p>
+        </StatusBanner>
       ) : null}
     </Panel>
   );

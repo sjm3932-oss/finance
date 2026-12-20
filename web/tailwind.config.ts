@@ -14,14 +14,36 @@ const config: Config = {
         muted: "var(--muted)",
         line: "var(--line)",
         canvas: "var(--canvas)",
-        surface: "var(--surface)",
+        surface: {
+          DEFAULT: "var(--surface)",
+          subtle: "var(--surface-subtle)",
+        },
         brand: {
           DEFAULT: "var(--brand)",
           dark: "var(--brand-dark)",
           soft: "var(--brand-soft)",
         },
-        up: "var(--up)",
-        down: "var(--down)",
+        up: {
+          DEFAULT: "var(--up)",
+          soft: "var(--up-soft)",
+        },
+        down: {
+          DEFAULT: "var(--down)",
+          soft: "var(--down-soft)",
+        },
+        warn: {
+          DEFAULT: "var(--warn)",
+          soft: "var(--warn-soft)",
+          line: "var(--warn-line)",
+        },
+        owner: {
+          joint: "var(--owner-joint)",
+          "joint-soft": "var(--owner-joint-soft)",
+          mine: "var(--owner-mine)",
+          "mine-soft": "var(--owner-mine-soft)",
+          spouse: "var(--owner-spouse)",
+          "spouse-soft": "var(--owner-spouse-soft)",
+        },
       },
       fontFamily: {
         sans: [
@@ -32,7 +54,8 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        soft: "0 8px 24px rgba(26,26,26,0.06)",
+        soft: "var(--shadow-soft)",
+        float: "var(--shadow-float)",
       },
     },
   },

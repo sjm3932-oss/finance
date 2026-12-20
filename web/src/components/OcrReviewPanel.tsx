@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { saveOcrStaging, setOcrStatus } from "@/lib/actions/ocr";
 import { Field, Panel, inputClass } from "@/components/record/FormUI";
+import { EmptyState, StatusBanner } from "@/components/ui";
 
 type Staging = {
   id: string;
@@ -28,9 +29,11 @@ export function OcrReviewPanel({
 
   if (!ordered.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-10 text-center text-sm text-muted">
-        대기 중인 OCR 항목이 없습니다.
-      </div>
+      <EmptyState
+        message="대기 중인 OCR 항목이 없습니다."
+        actionLabel="스크린샷 업로드하기"
+        actionHref="/ocr"
+      />
     );
   }
 
@@ -92,7 +95,7 @@ function OcrReviewCard({ item }: { item: Staging }) {
           type="button"
           disabled={pending}
           onClick={() => run(saveOcrStaging)}
-          className="rounded-xl border border-line px-3 py-2.5 text-xs font-extrabold disabled:opacity-60"
+          className="rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-xs font-extrabold text-ink press-card disabled:opacity-60"
         >
           저장
         </button>
@@ -100,7 +103,7 @@ function OcrReviewCard({ item }: { item: Staging }) {
           type="button"
           disabled={pending}
           onClick={() => run(setOcrStatus, "approved")}
-          className="rounded-xl bg-brand px-3 py-2.5 text-xs font-extrabold text-white disabled:opacity-60"
+          className="rounded-xl bg-brand px-3 py-2.5 text-xs font-extrabold text-white press-card disabled:opacity-60"
         >
           승인
         </button>
@@ -108,21 +111,15 @@ function OcrReviewCard({ item }: { item: Staging }) {
           type="button"
           disabled={pending}
           onClick={() => run(setOcrStatus, "rejected")}
-          className="rounded-xl bg-ink px-3 py-2.5 text-xs font-extrabold text-white disabled:opacity-60"
+          className="rounded-xl bg-ink px-3 py-2.5 text-xs font-extrabold text-surface press-card disabled:opacity-60"
         >
           거절
         </button>
       </div>
       {msg ? (
-        <p
-          className={`mt-2 rounded-xl px-3 py-2 text-sm font-semibold ${
-            msg.ok
-              ? "bg-brand-soft text-brand-dark"
-              : "bg-rose-50 text-up"
-          }`}
-        >
+        <StatusBanner tone={msg.ok ? "success" : "error"} className="mt-2">
           {msg.text}
-        </p>
+        </StatusBanner>
       ) : null}
       <p className="mt-2 text-[11px] text-muted">
         승인 전 JSON에 account_id(계좌 UUID)가 있는지 확인하세요. 부채만 있으면

@@ -9,6 +9,20 @@ import {
   type ReactNode,
 } from "react";
 import { markNavStart } from "@/components/navBusy";
+import {
+  IconBack,
+  IconCamera,
+  IconDebt,
+  IconEdit,
+  IconGrid,
+  IconHoldings,
+  IconHome,
+  IconMenu,
+  IconPie,
+  IconPnl,
+  IconTax,
+  type IconProps,
+} from "@/components/ui/Icons";
 
 function isDebtSection(pathname: string) {
   return pathname.startsWith("/more/debts");
@@ -22,8 +36,6 @@ function isNetWorthSection(pathname: string) {
   );
 }
 
-type IconProps = { active?: boolean };
-
 const MAIN_ITEMS: {
   href: string;
   label: string;
@@ -31,12 +43,7 @@ const MAIN_ITEMS: {
   match: (p: string) => boolean;
   icon: ComponentType<IconProps>;
 }[] = [
-  {
-    href: "/",
-    label: "홈",
-    match: (p) => p === "/",
-    icon: IconHome,
-  },
+  { href: "/", label: "홈", match: (p) => p === "/", icon: IconHome },
   {
     href: "/holdings",
     label: "보유",
@@ -71,30 +78,15 @@ const MORE_ITEMS: {
   match: (p: string) => boolean;
   icon: ComponentType<IconProps>;
 }[] = [
-  {
-    href: "/more",
-    label: "전체",
-    match: (p) => p === "/more",
-    icon: IconGrid,
-  },
-  {
-    href: "/pnl",
-    label: "손익",
-    match: (p) => p.startsWith("/pnl"),
-    icon: IconPnl,
-  },
+  { href: "/more", label: "전체", match: (p) => p === "/more", icon: IconGrid },
+  { href: "/pnl", label: "손익", match: (p) => p.startsWith("/pnl"), icon: IconPnl },
   {
     href: "/record",
     label: "기록",
     match: (p) => p.startsWith("/record"),
     icon: IconEdit,
   },
-  {
-    href: "/ocr",
-    label: "OCR",
-    match: (p) => p.startsWith("/ocr"),
-    icon: IconCamera,
-  },
+  { href: "/ocr", label: "OCR", match: (p) => p.startsWith("/ocr"), icon: IconCamera },
   {
     href: "/more/tax",
     label: "세금",
@@ -129,7 +121,7 @@ function PillShell({
       style={{ paddingBottom: "max(0.65rem, env(safe-area-inset-bottom))" }}
       aria-label={label}
     >
-      <div className="mx-auto flex max-w-lg items-center gap-1 rounded-full border border-line bg-surface px-1.5 py-1.5 shadow-[0_8px_28px_rgba(26,26,26,0.12)]">
+      <div className="mx-auto flex max-w-lg items-center gap-1 rounded-full border border-line bg-surface/95 px-1.5 py-1.5 shadow-float backdrop-blur-md">
         {leading}
         <div className="flex min-w-0 flex-1 items-stretch justify-between px-0.5">
           {children}
@@ -163,11 +155,11 @@ function NavItem({
         markNavStart();
         onClick?.();
       }}
-      className={`flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-2xl py-1 transition-transform active:scale-90 ${
+      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1 press-icon ${
         lit ? "text-brand" : "text-muted"
       } ${pressed && !active ? "opacity-90" : ""}`}
     >
-      <Icon active={lit} />
+      <Icon active={lit} size={20} />
       <span className="truncate text-[10px] font-bold tracking-tight">{label}</span>
     </Link>
   );
@@ -203,10 +195,10 @@ export function BottomNav() {
               setForceMain(true);
               router.push("/");
             }}
-            className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full bg-canvas text-ink transition-transform active:scale-90"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink press-icon"
             aria-label="주메뉴로 돌아가기"
           >
-            <IconBack />
+            <IconBack size={18} />
           </button>
         }
       >
@@ -245,208 +237,5 @@ export function BottomNav() {
         />
       ))}
     </PillShell>
-  );
-}
-
-function stroke(active?: boolean) {
-  return active ? 2.2 : 1.8;
-}
-
-function IconBack() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M15 6L9 12l6 6"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconHome({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5.5v-6h-3v6H5a1 1 0 0 1-1-1v-9.5z"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconHoldings({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="3.5"
-        y="7"
-        width="17"
-        height="12"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <path
-        d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <path
-        d="M3.5 12h17"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconDebt({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="3.5"
-        y="5.5"
-        width="17"
-        height="13"
-        rx="2.2"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <path
-        d="M3.5 10h17"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <path
-        d="M7.5 14.5h4"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconPnl({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M4 16.5 9 11l3.5 3.5L20 7"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M15 7h5v5"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconMenu({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M5 7h14M5 12h14M5 17h14"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconGrid({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect x="4" y="4" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth={stroke(active)} />
-      <rect x="13" y="4" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth={stroke(active)} />
-      <rect x="4" y="13" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth={stroke(active)} />
-      <rect x="13" y="13" width="7" height="7" rx="1.5" stroke="currentColor" strokeWidth={stroke(active)} />
-    </svg>
-  );
-}
-
-function IconEdit({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinejoin="round"
-      />
-      <path
-        d="M13.5 6.5l3 3"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconCamera({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.2-1.6A1.5 1.5 0 0 1 10.9 4h2.2a1.5 1.5 0 0 1 1.2.6L15.5 6h2A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-9z"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <circle cx="12" cy="13" r="3.2" stroke="currentColor" strokeWidth={stroke(active)} />
-    </svg>
-  );
-}
-
-function IconPie({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 4a8 8 0 1 0 8 8h-8V4z"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinejoin="round"
-      />
-      <path
-        d="M14 4.3A8 8 0 0 1 19.7 10H14V4.3z"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function IconTax({ active }: IconProps) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect
-        x="5"
-        y="3.5"
-        width="14"
-        height="17"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-      />
-      <path
-        d="M8 8h8M8 12h8M8 16h5"
-        stroke="currentColor"
-        strokeWidth={stroke(active)}
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

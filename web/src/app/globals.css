@@ -9,11 +9,29 @@
   --line: #e5e8eb;
   --canvas: #f2f4f6;
   --surface: #ffffff;
+  --surface-subtle: #f7f8fa;
   --brand: #03c75a;
   --brand-dark: #02a84c;
   --brand-soft: #e8f8ef;
   --up: #e11d48;
+  --up-soft: #fff1f3;
   --down: #2563eb;
+  --down-soft: #eff6ff;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --warn-line: rgba(245, 158, 11, 0.35);
+  --owner-joint: #03c75a;
+  --owner-joint-soft: #e8f8ef;
+  --owner-mine: #4f46e5;
+  --owner-mine-soft: #eef2ff;
+  --owner-spouse: #ea580c;
+  --owner-spouse-soft: #fff7ed;
+  --chart-invest: #03c75a;
+  --chart-deposit: #0ea5e9;
+  --chart-cash: #eab308;
+  --chart-other: #8b5cf6;
+  --shadow-soft: 0 8px 24px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 10px 30px rgba(15, 23, 42, 0.12);
   --background: var(--canvas);
   --foreground: var(--ink);
 }
@@ -25,11 +43,29 @@ html.dark {
   --line: #272d36;
   --canvas: #101318;
   --surface: #181c23;
+  --surface-subtle: #20252f;
   --brand: #05d663;
   --brand-dark: #2ee67f;
-  --brand-soft: #0f2e1e;
+  --brand-soft: rgba(5, 214, 99, 0.14);
   --up: #fb4d6f;
+  --up-soft: rgba(251, 77, 111, 0.15);
   --down: #5c9bff;
+  --down-soft: rgba(92, 155, 255, 0.15);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --warn-line: rgba(251, 191, 36, 0.32);
+  --owner-joint: #05d663;
+  --owner-joint-soft: rgba(5, 214, 99, 0.15);
+  --owner-mine: #818cf8;
+  --owner-mine-soft: rgba(129, 140, 248, 0.16);
+  --owner-spouse: #fb923c;
+  --owner-spouse-soft: rgba(251, 146, 60, 0.16);
+  --chart-invest: #05d663;
+  --chart-deposit: #38bdf8;
+  --chart-cash: #facc15;
+  --chart-other: #a78bfa;
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
   --background: var(--canvas);
   --foreground: var(--ink);
 }
@@ -53,6 +89,15 @@ button {
   touch-action: manipulation;
 }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  outline-offset: 2px;
+}
+
 .sensitive-num {
   transition: filter 160ms ease;
 }
@@ -73,6 +118,15 @@ html[data-privacy="1"] .sensitive-num {
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+  .press-icon {
+    @apply transition-transform active:scale-90;
+  }
+  .press-card {
+    @apply transition active:scale-[0.98];
+  }
+  .press-row {
+    @apply transition-colors active:bg-surface-subtle;
   }
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { invokeEdge } from "@/lib/edge";
+import { Badge, Card, StatusBanner } from "@/components/ui";
 
 type Job = {
   id: string;
@@ -120,18 +121,24 @@ export function TossSyncPanel() {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-4 shadow-soft">
-      <div className="font-extrabold tracking-tight">토스증권 동기화</div>
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
+          토스증권 동기화
+        </h2>
+        {workerIp ? (
+          <Badge tone={workerOnline ? "brand" : "neutral"}>
+            {workerOnline ? "온라인" : "오프라인"}
+          </Badge>
+        ) : null}
+      </div>
       <p className="mt-1 text-sm text-muted">
         워커가 켜져 있으면 매일 오전 6시·오후 4시(한국 시간)에 잔고와 체결을
         가져옵니다. 지금 당장 반영하려면 아래 버튼을 누르세요.
       </p>
       {workerIp ? (
-        <p className="mt-2 rounded-xl bg-canvas px-3 py-2 font-mono text-sm font-extrabold">
+        <p className="mt-2.5 rounded-xl bg-surface-subtle px-3 py-2 font-mono text-xs font-extrabold text-ink">
           워커 IP {workerIp}
-          <span className="ml-2 text-xs font-semibold text-muted">
-            {workerOnline ? "온라인" : "오프라인"}
-          </span>
         </p>
       ) : (
         <p className="mt-2 text-xs text-muted">클라우드 워커가 아직 접속하지 않았습니다.</p>
@@ -140,20 +147,20 @@ export function TossSyncPanel() {
         type="button"
         onClick={sync}
         disabled={pending}
-        className="mt-3 w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:opacity-60"
+        className="mt-3 w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark press-card disabled:opacity-60"
       >
         {pending ? "처리 중…" : "지금 동기화"}
       </button>
       {msg ? (
-        <p role="status" className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-dark">
+        <StatusBanner tone="success" className="mt-2.5">
           {msg}
-        </p>
+        </StatusBanner>
       ) : null}
       {err ? (
-        <p role="status" className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-up">
+        <StatusBanner tone="error" className="mt-2.5">
           {err}
-        </p>
+        </StatusBanner>
       ) : null}
-    </div>
+    </Card>
   );
 }

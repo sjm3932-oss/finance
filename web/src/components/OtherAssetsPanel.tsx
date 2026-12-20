@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
+import { Card, EmptyState, MoneyAmount, OwnerBadge } from "@/components/ui";
 import { fmtKrw } from "@/lib/money";
 import {
   ASSET_KIND_KO,
-  OWNERSHIP_KO,
   groupOtherByKind,
   otherAssetReturn,
   type OtherAssetRow,
@@ -22,46 +21,57 @@ export function OtherAssetsPanel({
   const costSum = withCost.reduce((s, r) => s + Number(r.cost_krw || 0), 0);
   const valueOnCost = withCost.reduce((s, r) => s + Number(r.value_krw || 0), 0);
   const totalPnl = costSum > 0 ? valueOnCost - costSum : null;
-  const totalPct = costSum > 0 ? (100 * (valueOnCost - costSum)) / costSum : null;
+  const totalPct =
+    costSum > 0 ? (100 * (valueOnCost - costSum)) / costSum : null;
 
   if (!rows.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-muted">
-        등록된 기타자산이 없습니다.{" "}
-        <Link href="/record?tab=wealth" className="font-semibold text-brand">
-          기록하기 → 부동산·기타
-        </Link>
-        에서 부동산·연금 등을 추가하세요.
-      </div>
+      <EmptyState
+        message="등록된 기타자산이 없습니다. 부동산·연금·보험 등을 추가해 보세요."
+        actionLabel="기타자산 등록하기"
+        actionHref="/record?tab=wealth"
+      />
     );
   }
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <p className="text-xs font-semibold text-muted">기타자산 시세 합계</p>
-        <p className="mt-1 text-2xl font-extrabold tracking-tight">
-          {fmtKrw(total)}
+      <Card padding="lg">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-muted">
+            기타자산 시세 합계 · {rows.length}건
+          </p>
+          {totalPct !== null ? (
+            <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 ring-1 ring-line">
+              <SignedPct value={totalPct} className="text-[11px]" />
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-1.5 leading-tight">
+          <MoneyAmount amount={total} className="text-[28px]" />
         </p>
         {totalPnl !== null ? (
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 text-xs font-bold">
-            <span className="text-muted">매수가 {fmtKrw(costSum)}</span>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 text-xs font-semibold text-muted">
+            <span>
+              매수가 <MoneyAmount amount={costSum} className="text-xs" tone="muted" />
+            </span>
             <span className="inline-flex items-baseline gap-1">
-              손익
+              <span>손익</span>
               <SignedAmount amount={totalPnl} className="text-xs" />
-              <span className="text-muted">·</span>
-              <SignedPct value={totalPct} />
             </span>
           </div>
         ) : null}
         {showBreakdown && byKind.length ? (
-          <div className="mt-3 space-y-2 border-t border-line pt-3">
+          <div className="mt-3.5 space-y-2 border-t border-line pt-3">
             {byKind.map((k) => (
-              <div key={k.kind} className="flex items-center justify-between text-sm">
+              <div
+                key={k.kind}
+                className="flex items-center justify-between text-sm"
+              >
                 <span className="font-semibold text-muted">{k.label}</span>
-                <span className="font-extrabold tracking-tight">
-                  {fmtKrw(k.value)}
-                  <span className="ml-2 text-xs font-bold text-muted">
+                <span className="inline-flex items-baseline gap-2">
+                  <MoneyAmount amount={k.value} className="text-sm" />
+                  <span className="text-xs font-bold tabular-nums text-muted">
                     {k.pct.toFixed(0)}%
                   </span>
                 </span>
@@ -69,9 +79,9 @@ export function OtherAssetsPanel({
             ))}
           </div>
         ) : null}
-      </div>
+      </Card>
 
-      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <Card padding="none" overflow>
         {rows
           .slice()
           .sort((a, b) => Number(b.value_krw || 0) - Number(a.value_krw || 0))
@@ -84,24 +94,35 @@ export function OtherAssetsPanel({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="truncate text-[15px] font-extrabold tracking-tight">
-                      {r.name || "기타자산"}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-[15px] font-extrabold tracking-tight text-ink">
+                        {r.name || "기타자산"}
+                      </span>
+                      <OwnerBadge ownership={r.ownership} />
                     </div>
-                    <div className="mt-0.5 text-xs text-muted">
-                      {ASSET_KIND_KO[r.asset_kind || ""] || r.asset_kind || "기타"}
-                      {" · "}
-                      {OWNERSHIP_KO[r.ownership || "joint"] || "공동"}
-                      {ret.cost !== null
-                        ? ` · 매수 ${fmtKrw(ret.cost)}`
-                        : ""}
+                    <div className="mt-0.5 text-xs text-muted tabular-nums">
+                      {ASSET_KIND_KO[r.asset_kind || ""] ||
+                        r.asset_kind ||
+                        "기타"}
+                      {ret.cost !== null ? (
+                        <span className="sensitive-num">
+                          {" "}
+                          · 매수 {fmtKrw(ret.cost)}
+                        </span>
+                      ) : (
+                        ""
+                      )}
                     </div>
                     {r.memo ? (
                       <p className="mt-1 text-xs text-muted">{r.memo}</p>
                     ) : null}
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="text-[15px] font-extrabold tracking-tight">
-                      {fmtKrw(r.value_krw)}
+                    <div>
+                      <MoneyAmount
+                        amount={Number(r.value_krw || 0)}
+                        className="text-[15px]"
+                      />
                     </div>
                     {ret.pct !== null ? (
                       <div className="mt-0.5 flex flex-wrap items-baseline justify-end gap-1">
@@ -117,7 +138,7 @@ export function OtherAssetsPanel({
               </div>
             );
           })}
-      </div>
+      </Card>
     </div>
   );
 }

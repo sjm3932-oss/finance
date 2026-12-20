@@ -8,13 +8,15 @@ import {
   subsForInstitution,
   type AccountRow,
 } from "@/lib/portfolio";
+import { IconChevronDown } from "@/components/ui/Icons";
+import { filterChipClass } from "@/components/ui/Primitives";
 
 const OWNER_OPTS = [
-  { value: "전체", label: "전체" },
-  { value: "joint", label: OWNERSHIP_KO.joint },
-  { value: "mine", label: OWNERSHIP_KO.mine },
-  { value: "spouse", label: OWNERSHIP_KO.spouse },
-];
+  { value: "전체", label: "전체", dot: null },
+  { value: "joint", label: OWNERSHIP_KO.joint, dot: "var(--owner-joint)" },
+  { value: "mine", label: OWNERSHIP_KO.mine, dot: "var(--owner-mine)" },
+  { value: "spouse", label: OWNERSHIP_KO.spouse, dot: "var(--owner-spouse)" },
+] as const;
 
 export type FilterValue = {
   own: string;
@@ -156,13 +158,20 @@ export function PortfolioFilters({
                 disabled={pending}
                 aria-pressed={active}
                 onClick={() => selectOwn(o.value)}
-                className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-bold transition disabled:cursor-wait ${
+                className={`inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition disabled:cursor-wait ${
                   active
                     ? "bg-brand text-white shadow-sm"
                     : "text-muted hover:text-ink"
                 }`}
               >
-                {o.label}
+                {o.dot ? (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ background: active ? "#ffffff" : o.dot }}
+                    aria-hidden
+                  />
+                ) : null}
+                <span>{o.label}</span>
               </button>
             );
           })}
@@ -174,29 +183,17 @@ export function PortfolioFilters({
             disabled={pending}
             aria-expanded={openInst}
             onClick={() => setOpenInst((v) => !v)}
-            className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition press-card ${
               inst !== "전체"
-                ? "bg-ink text-surface"
+                ? "bg-ink text-surface shadow-sm"
                 : "bg-surface text-muted ring-1 ring-line hover:text-ink"
             }`}
           >
             <span className="max-w-[9rem] truncate">{instSummary}</span>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden
+            <IconChevronDown
+              size={14}
               className={`shrink-0 transition-transform ${openInst ? "rotate-180" : ""}`}
-            >
-              <path
-                d="M6 9l6 6 6-6"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            />
           </button>
         ) : null}
 
@@ -242,11 +239,10 @@ export function PortfolioFilters({
                     disabled={pending}
                     aria-pressed={active}
                     onClick={() => selectInst(name)}
-                    className={`min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                      active
-                        ? "bg-ink text-surface"
-                        : "bg-canvas text-muted ring-1 ring-line hover:text-ink"
-                    }`}
+                    className={`min-h-8 rounded-full px-3 py-1 text-xs font-bold transition press-card ${filterChipClass(
+                      active,
+                      "ink"
+                    )}`}
                   >
                     {name}
                   </button>
@@ -273,11 +269,10 @@ export function PortfolioFilters({
                         applyFilter(own, inst, s.key);
                         setOpenInst(false);
                       }}
-                      className={`min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                        active
-                          ? "bg-brand text-white"
-                          : "bg-canvas text-muted ring-1 ring-line hover:text-ink"
-                      }`}
+                      className={`min-h-8 rounded-full px-3 py-1 text-xs font-bold transition press-card ${filterChipClass(
+                        active,
+                        "brand"
+                      )}`}
                     >
                       {s.label}
                     </button>

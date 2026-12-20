@@ -2,7 +2,7 @@
 
 import { upsertTaxRecord } from "@/lib/actions/watchTax";
 import { ActionForm, Field, Panel, inputClass } from "@/components/record/FormUI";
-import { fmtKrw } from "@/lib/money";
+import { Card, MetricTile, MoneyAmount } from "@/components/ui";
 
 type TaxRow = {
   tax_year: number;
@@ -26,8 +26,48 @@ export function TaxForms({
   const taxable = Math.max(0, cum - threshold);
   const estimated = taxable * 0.22;
 
+  const shownTaxable = row?.taxable_gain ?? taxable;
+  const shownEstimated = row?.estimated_tax ?? estimated;
+  const shownCum = row?.cum_capital_gain ?? cum;
+  const shownThreshold = row?.tax_threshold ?? threshold;
+  const shownDivTax = row?.dividend_tax ?? divTax;
+
   return (
     <div className="space-y-4">
+      <Card padding="lg">
+        <p className="text-xs font-bold text-muted">
+          {year}년 예상 양도소득세 (22%)
+        </p>
+        <p className="mt-1.5 leading-tight">
+          <MoneyAmount
+            amount={shownEstimated}
+            tone={shownEstimated > 0 ? "down" : "ink"}
+            className="text-[28px]"
+          />
+        </p>
+        <p className="mt-1 text-[11px] text-muted">
+          공식: max(누적양도차익 − 기본공제, 0) × 0.22
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3.5">
+          <MetricTile
+            label="과세대상 양도차익"
+            value={<MoneyAmount amount={shownTaxable} className="text-sm" />}
+          />
+          <MetricTile
+            label="누적 양도차익"
+            value={<MoneyAmount amount={shownCum} className="text-sm" />}
+          />
+          <MetricTile
+            label="기본공제"
+            value={<MoneyAmount amount={shownThreshold} className="text-sm" />}
+          />
+          <MetricTile
+            label="배당세"
+            value={<MoneyAmount amount={shownDivTax} className="text-sm" />}
+          />
+        </div>
+      </Card>
+
       <Panel title="세금 기록 저장">
         <p className="mb-3 text-xs text-muted">
           해외주식 양도소득세 추정(기본공제 · 22%). 같은 연도는 덮어씁니다.
@@ -78,28 +118,6 @@ export function TaxForms({
             />
           </Field>
         </ActionForm>
-      </Panel>
-
-      <Panel title={`${year}년 추정`}>
-        <div className="space-y-2 text-sm">
-          {(
-            [
-              ["과세대상 양도차익", row?.taxable_gain ?? taxable],
-              ["예상 세금 (22%)", row?.estimated_tax ?? estimated],
-              ["누적 양도차익", row?.cum_capital_gain ?? cum],
-              ["기본공제", row?.tax_threshold ?? threshold],
-              ["배당세", row?.dividend_tax ?? divTax],
-            ] as const
-          ).map(([label, v]) => (
-            <div key={label} className="flex justify-between">
-              <span className="font-semibold text-muted">{label}</span>
-              <span className="font-extrabold">{fmtKrw(v)}</span>
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 text-[11px] text-muted">
-          공식: max(누적양도차익 − 기본공제, 0) × 0.22
-        </p>
       </Panel>
     </div>
   );

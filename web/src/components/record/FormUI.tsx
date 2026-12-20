@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { ActionResult } from "@/lib/record";
+import { Card, StatusBanner } from "@/components/ui";
 
 export function Field({
   label,
@@ -20,7 +21,7 @@ export function Field({
 }
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm font-semibold text-ink outline-none focus:border-brand";
+  "w-full rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-sm font-semibold text-ink outline-none focus:border-brand";
 
 export function ActionForm({
   action,
@@ -55,21 +56,14 @@ export function ActionForm({
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:opacity-60"
+        className="w-full rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white transition hover:bg-brand-dark press-card disabled:opacity-60"
       >
         {pending ? "저장 중…" : submitLabel}
       </button>
       {msg ? (
-        <p
-          role="status"
-          className={`rounded-xl px-3 py-2 text-sm font-semibold ${
-            msg.ok
-              ? "bg-brand-soft text-brand-dark"
-              : "bg-rose-50 text-up"
-          }`}
-        >
+        <StatusBanner tone={msg.ok ? "success" : "error"}>
           {msg.text}
-        </p>
+        </StatusBanner>
       ) : null}
     </form>
   );
@@ -83,9 +77,11 @@ export function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-      <h2 className="mb-3 text-base font-extrabold tracking-tight">{title}</h2>
+    <Card>
+      <h2 className="mb-3 text-[15px] font-extrabold tracking-tight text-ink">
+        {title}
+      </h2>
       {children}
-    </section>
+    </Card>
   );
 }

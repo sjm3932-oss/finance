@@ -9,7 +9,15 @@ import { PortfolioFilters, type FilterValue } from "@/components/PortfolioFilter
 import { MonthlySummaryCard } from "@/components/MonthlySummaryCard";
 import { AlertBanners } from "@/components/AlertBanners";
 import { SignedAmount } from "@/components/SignedValue";
-import { fmtKrw } from "@/lib/money";
+import {
+  Card,
+  IconCamera,
+  IconChevronRight,
+  IconPie,
+  IconSync,
+  MoneyAmount,
+  SectionHeader,
+} from "@/components/ui";
 import type { YtdRealizedEntry } from "@/lib/data";
 import {
   OWNERSHIP_KO,
@@ -29,9 +37,9 @@ import {
 } from "@/lib/portfolio";
 
 const OWNER_BAR_META = [
-  { key: "joint", label: OWNERSHIP_KO.joint, color: "#03c75a" },
-  { key: "mine", label: OWNERSHIP_KO.mine, color: "#3b82f6" },
-  { key: "spouse", label: OWNERSHIP_KO.spouse, color: "#f59e0b" },
+  { key: "joint", label: OWNERSHIP_KO.joint, color: "var(--owner-joint)" },
+  { key: "mine", label: OWNERSHIP_KO.mine, color: "var(--owner-mine)" },
+  { key: "spouse", label: OWNERSHIP_KO.spouse, color: "var(--owner-spouse)" },
 ] as const;
 
 export function HomeClient({
@@ -213,13 +221,11 @@ export function HomeClient({
         <Link
           href={queryStr ? `/pnl?${queryStr}` : "/pnl"}
           prefetch
-          className="rounded-2xl border border-line bg-surface px-3.5 py-3 shadow-soft transition active:scale-[0.98]"
+          className="rounded-2xl border border-line bg-surface px-3.5 py-3 shadow-soft press-card"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
             <span>미실현 손익</span>
-            <span aria-hidden className="opacity-60">
-              ›
-            </span>
+            <IconChevronRight size={13} className="opacity-60" />
           </div>
           <div className="mt-1">
             <SignedAmount amount={computed.unrealized} className="text-[15px]" />
@@ -230,13 +236,11 @@ export function HomeClient({
             queryStr ? `/pnl?tab=realized&${queryStr}` : "/pnl?tab=realized"
           }
           prefetch
-          className="rounded-2xl border border-line bg-surface px-3.5 py-3 shadow-soft transition active:scale-[0.98]"
+          className="rounded-2xl border border-line bg-surface px-3.5 py-3 shadow-soft press-card"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
             <span>실현 손익 YTD</span>
-            <span aria-hidden className="opacity-60">
-              ›
-            </span>
+            <IconChevronRight size={13} className="opacity-60" />
           </div>
           <div className="mt-1">
             <SignedAmount amount={computed.ytdRealized} className="text-[15px]" />
@@ -249,14 +253,16 @@ export function HomeClient({
       ) : null}
 
       {isHouseholdView && ownerSplit.items.length > 1 && ownerSplit.totalGross > 0 ? (
-        <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-extrabold tracking-tight">
-              정명 · 지수 · 공동 현황
-            </h2>
-            <span className="text-[11px] text-muted">탭하여 필터</span>
-          </div>
-          <div className="mt-2.5 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-canvas">
+        <Card>
+          <SectionHeader
+            title="정명 · 지수 · 공동 현황"
+            action={
+              <span className="text-[11px] font-medium text-muted">
+                탭하여 필터
+              </span>
+            }
+          />
+          <div className="mt-2.5 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-subtle">
             {ownerSplit.items.map((it) => {
               const pct = (Math.max(it.gross, 0) / ownerSplit.totalGross) * 100;
               return (
@@ -278,7 +284,7 @@ export function HomeClient({
                   onClick={() =>
                     setFilters({ own: it.key, inst: "전체", sub: "전체" })
                   }
-                  className="rounded-xl bg-canvas/70 px-2.5 py-2 text-left transition active:scale-[0.97] hover:bg-canvas"
+                  className="rounded-xl bg-surface-subtle px-2.5 py-2 text-left press-card hover:bg-canvas"
                 >
                   <div className="flex items-center gap-1 text-[11px] font-bold text-muted">
                     <span
@@ -290,37 +296,27 @@ export function HomeClient({
                       {pct.toFixed(0)}%
                     </span>
                   </div>
-                  <div className="sensitive-num mt-1 truncate text-xs font-extrabold tabular-nums text-ink">
-                    {fmtKrw(it.net)}
+                  <div className="mt-1 truncate">
+                    <MoneyAmount amount={it.net} className="text-xs" />
                   </div>
                 </button>
               );
             })}
           </div>
-        </section>
+        </Card>
       ) : null}
 
       <MonthlySummaryCard monthly={computed.monthly} />
 
       <section className="space-y-2.5">
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 className="text-base font-extrabold tracking-tight">
-              보유 미리보기
-            </h2>
-            <p className="text-[11px] text-muted">
-              평가액 상위 {Math.min(computed.byTicker.length, 6)}개 / 총{" "}
-              {computed.byTicker.length}종목
-            </p>
-          </div>
-          <Link
-            href={queryStr ? `/holdings?${queryStr}` : "/holdings"}
-            prefetch
-            className="text-sm font-bold text-brand"
-          >
-            전체 보기 ›
-          </Link>
-        </div>
+        <SectionHeader
+          title="보유 미리보기"
+          subtitle={`평가액 상위 ${Math.min(computed.byTicker.length, 6)}개 / 총 ${computed.byTicker.length}종목`}
+          action={{
+            label: "전체 보기",
+            href: queryStr ? `/holdings?${queryStr}` : "/holdings",
+          }}
+        />
         <HoldingList
           items={computed.byTicker.slice(0, 6)}
           totalValueKrw={computed.nw.invest}
@@ -329,34 +325,74 @@ export function HomeClient({
         />
       </section>
 
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-extrabold tracking-tight">빠른 실행</h2>
-          {latestSnap?.snapshot_date ? (
-            <span className="text-[11px] text-muted tabular-nums">
-              스냅샷 {String(latestSnap.snapshot_date).slice(0, 10)}
-            </span>
-          ) : null}
-        </div>
+      <Card>
+        <SectionHeader
+          title="빠른 실행"
+          action={
+            latestSnap?.snapshot_date ? (
+              <span className="text-[11px] font-medium text-muted tabular-nums">
+                스냅샷 {String(latestSnap.snapshot_date).slice(0, 10)}
+              </span>
+            ) : undefined
+          }
+        />
         <div className="mt-3 grid grid-cols-2 gap-2">
           {[
-            { href: "/record?tab=toss", title: "토스 동기화", sub: "보유·예수금 연동" },
-            { href: "/record?tab=hankook", title: "한투 동기화", sub: "API 즉시 반영" },
-            { href: "/ocr", title: "스크린샷 OCR", sub: "캡처로 자동 입력" },
-            { href: "/more/net-worth", title: "순자산 상세", sub: "배분·예적금·기타" },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch
-              className="rounded-xl bg-canvas/80 px-3 py-2.5 transition active:scale-[0.98] hover:bg-canvas"
-            >
-              <div className="text-xs font-extrabold text-ink">{item.title}</div>
-              <div className="mt-0.5 text-[11px] text-muted">{item.sub}</div>
-            </Link>
-          ))}
+            {
+              href: "/record?tab=toss",
+              title: "토스 동기화",
+              sub: "보유·예수금 연동",
+              icon: IconSync,
+              tone: "bg-brand-soft text-brand-dark",
+            },
+            {
+              href: "/record?tab=hankook",
+              title: "한투 동기화",
+              sub: "API 즉시 반영",
+              icon: IconSync,
+              tone: "bg-down-soft text-down",
+            },
+            {
+              href: "/ocr",
+              title: "스크린샷 OCR",
+              sub: "캡처로 자동 입력",
+              icon: IconCamera,
+              tone: "bg-owner-mine-soft text-owner-mine",
+            },
+            {
+              href: "/more/net-worth",
+              title: "순자산 상세",
+              sub: "배분·예적금·기타",
+              icon: IconPie,
+              tone: "bg-warn-soft text-warn",
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch
+                className="flex items-start gap-2.5 rounded-xl bg-surface-subtle px-3 py-2.5 press-card hover:bg-canvas"
+              >
+                <span
+                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${item.tone}`}
+                >
+                  <Icon size={15} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-extrabold text-ink">
+                    {item.title}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted">
+                    {item.sub}
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

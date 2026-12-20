@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
+import { Badge, Card, EmptyState } from "@/components/ui";
 import { fmtKrw } from "@/lib/money";
 
 export type HoldingListItem = {
@@ -47,13 +48,11 @@ export function HoldingList({
 
   if (!items.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-10 text-center text-sm text-muted">
-        표시할 보유가 없습니다.{" "}
-        <Link href="/record" className="font-semibold text-brand">
-          더보기 → 기록하기
-        </Link>
-        에서 등록하세요.
-      </div>
+      <EmptyState
+        message="표시할 보유 종목이 없습니다."
+        actionLabel="기록하기에서 등록"
+        actionHref="/record"
+      />
     );
   }
 
@@ -64,14 +63,14 @@ export function HoldingList({
       : items.reduce((s, it) => s + (it.value_krw || 0), 0);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-soft">
+    <Card padding="none" overflow>
       {!controlledMode && hasPnl ? (
-        <div className="flex items-center justify-between border-b border-line bg-canvas/50 px-4 py-2 text-[11px] font-bold text-muted">
+        <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-4 py-2 text-[11px] font-bold text-muted">
           <span>종목 ({items.length})</span>
           <button
             type="button"
             onClick={() => setInternalMode((m) => (m === "pct" ? "pnl" : "pct"))}
-            className="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-0.5 text-[11px] font-bold text-ink ring-1 ring-line transition active:scale-95"
+            className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-ink ring-1 ring-line press-card"
           >
             {mode === "pct" ? "수익률 %" : "평가손익 ₩"}
             <span className="text-muted">⇄</span>
@@ -100,7 +99,7 @@ export function HoldingList({
             <div
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
                 isUsd
-                  ? "bg-blue-500/10 text-down dark:bg-blue-400/15"
+                  ? "bg-down-soft text-down"
                   : "bg-brand-soft text-brand-dark"
               }`}
             >
@@ -112,9 +111,9 @@ export function HoldingList({
                   {it.name}
                 </span>
                 {weightPct != null && weightPct >= 0.5 ? (
-                  <span className="shrink-0 rounded-md bg-canvas px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-muted">
+                  <Badge tone="neutral" className="tabular-nums">
                     {weightPct.toFixed(1)}%
-                  </span>
+                  </Badge>
                 ) : null}
               </div>
               <div className="truncate text-xs text-muted">
@@ -139,7 +138,7 @@ export function HoldingList({
           </>
         );
         const className =
-          "flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-b-0 touch-manipulation transition-colors active:bg-canvas";
+          "flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-b-0 press-row";
         return linkable ? (
           <Link
             key={it.ticker}
@@ -155,6 +154,6 @@ export function HoldingList({
           </div>
         );
       })}
-    </div>
+    </Card>
   );
 }

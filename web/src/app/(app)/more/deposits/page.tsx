@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { DepositsPanel } from "@/components/DepositsPanel";
+import { PageIntro } from "@/components/ui";
 import { loadPortfolioSnapshot } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -22,22 +22,12 @@ export default async function DepositsPage({
   );
 
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-xs font-bold text-muted">
-          <Link href="/more/net-worth" className="text-brand">
-            순자산
-          </Link>{" "}
-          / 예적금
-        </p>
-        <h1 className="mt-1 text-xl font-extrabold tracking-tight">예적금</h1>
-        <p className="mt-1 text-sm text-muted">
-          적금·청약은 월 납입액으로 오늘 잔액을 자동 계산합니다.{" "}
-          <Link href="/record?tab=deposit" className="font-semibold text-brand">
-            기록에서 편집
-          </Link>
-        </p>
-      </div>
+    <div className="space-y-4">
+      <PageIntro
+        breadcrumb={{ label: "순자산", href: "/more/net-worth", current: "예적금" }}
+        subtitle="적금·청약은 월 납입액으로 오늘 잔액을 자동 계산합니다."
+        action={{ label: "기록·편집", href: "/record?tab=deposit", tone: "subtle" }}
+      />
 
       <Suspense fallback={null}>
         <PortfolioFilters accounts={accounts} />

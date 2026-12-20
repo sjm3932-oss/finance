@@ -1,8 +1,7 @@
-import Link from "next/link";
+import { Card, EmptyState, MoneyAmount, OwnerBadge } from "@/components/ui";
 import { fmtKrw } from "@/lib/money";
 import {
   DEPOSIT_KIND_KO,
-  OWNERSHIP_KO,
   depositBalance,
   depositExpectedInterest,
   installmentProgress,
@@ -14,23 +13,24 @@ export function DepositsPanel({ rows }: { rows: DepositRow[] }) {
 
   if (!rows.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-muted">
-        등록된 예적금이 없습니다.{" "}
-        <Link href="/record?tab=deposit" className="font-semibold text-brand">
-          기록하기 → 예적금
-        </Link>
-        에서 적금은 월 납입액, 예금은 원금·이율·만기를 추가하세요.
-      </div>
+      <EmptyState
+        message="등록된 예적금이 없습니다. 적금은 월 납입액, 예금은 원금·이율·만기를 추가하세요."
+        actionLabel="예적금 등록하기"
+        actionHref="/record?tab=deposit"
+      />
     );
   }
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-        <p className="text-xs font-semibold text-muted">예적금 합계</p>
-        <p className="mt-1 text-2xl font-extrabold tracking-tight">{fmtKrw(total)}</p>
-      </div>
-      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <Card padding="lg">
+        <p className="text-xs font-bold text-muted">예적금 합계 · {rows.length}건</p>
+        <p className="mt-1.5 leading-tight">
+          <MoneyAmount amount={total} className="text-[28px]" />
+        </p>
+      </Card>
+
+      <Card padding="none" overflow>
         {rows
           .slice()
           .sort((a, b) => depositBalance(b) - depositBalance(a))
@@ -48,15 +48,18 @@ export function DepositsPanel({ rows }: { rows: DepositRow[] }) {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="truncate text-[15px] font-extrabold tracking-tight">
-                      {r.name || "예적금"}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-[15px] font-extrabold tracking-tight text-ink">
+                        {r.name || "예적금"}
+                      </span>
+                      <OwnerBadge ownership={r.ownership} />
                     </div>
-                    <div className="mt-0.5 text-xs text-muted">
+                    <div className="mt-0.5 text-xs text-muted tabular-nums">
                       {r.institution || "금융기관"}
                       {" · "}
-                      {DEPOSIT_KIND_KO[r.deposit_kind || ""] || r.deposit_kind || "예적금"}
-                      {" · "}
-                      {OWNERSHIP_KO[r.ownership || "joint"] || "공동"}
+                      {DEPOSIT_KIND_KO[r.deposit_kind || ""] ||
+                        r.deposit_kind ||
+                        "예적금"}
                       {prog
                         ? ` · ${prog.paymentsMade}/${prog.paymentsTotal}회 · 월 ${fmtKrw(prog.monthly)}`
                         : ""}
@@ -68,32 +71,37 @@ export function DepositsPanel({ rows }: { rows: DepositRow[] }) {
                     ) : null}
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="text-[15px] font-extrabold tracking-tight">
-                      {fmtKrw(depositBalance(r))}
+                    <div>
+                      <MoneyAmount
+                        amount={depositBalance(r)}
+                        className="text-[15px]"
+                      />
                     </div>
                     {(() => {
                       if (prog) {
                         return (
-                          <div className="text-xs font-bold text-muted">
+                          <div className="sensitive-num text-xs font-bold tabular-nums text-muted">
                             만기≈{fmtKrw(prog.maturityValue)}
                           </div>
                         );
                       }
                       if (expected != null) {
                         return (
-                          <div className="text-xs font-bold text-muted">
+                          <div className="sensitive-num text-xs font-bold tabular-nums text-muted">
                             만기이자≈{fmtKrw(expected)}
                           </div>
                         );
                       }
-                      return <div className="text-xs font-bold text-muted">잔액</div>;
+                      return (
+                        <div className="text-xs font-bold text-muted">잔액</div>
+                      );
                     })()}
                   </div>
                 </div>
               </div>
             );
           })}
-      </div>
+      </Card>
     </div>
   );
 }

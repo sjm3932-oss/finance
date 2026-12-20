@@ -323,7 +323,7 @@ export function ChatClient({
                         key={d.draft_id}
                         className={`rounded-2xl border bg-surface p-4 shadow-soft ${
                           d.destructive
-                            ? "border-rose-300 dark:border-rose-500/40"
+                            ? "border-up/40"
                             : isSaved
                               ? "border-brand/40"
                               : "border-line"
@@ -333,7 +333,7 @@ export function ChatClient({
                           <span
                             className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
                               d.destructive
-                                ? "bg-rose-500/10 text-up"
+                                ? "bg-up-soft text-up"
                                 : "bg-brand-soft text-brand-dark"
                             }`}
                           >
@@ -379,7 +379,7 @@ export function ChatClient({
                         ) : null}
 
                         {st.state === "error" && st.message ? (
-                          <p className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-bold text-up">
+                          <p className="mt-3 rounded-xl bg-up-soft px-3 py-2 text-xs font-bold text-up">
                             {st.message}
                           </p>
                         ) : null}
@@ -457,7 +457,7 @@ export function ChatClient({
         ) : null}
 
         {error ? (
-          <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-sm font-semibold text-up">
+          <p className="rounded-xl bg-up-soft px-3 py-2 text-sm font-semibold text-up">
             {error}
           </p>
         ) : null}

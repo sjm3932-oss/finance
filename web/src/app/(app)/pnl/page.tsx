@@ -3,6 +3,14 @@ import Link from "next/link";
 import { PortfolioFilters } from "@/components/PortfolioFilters";
 import { PeriodChips, SimpleBarChart, TimeSeriesBarChart } from "@/components/Charts";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
+import {
+  Card,
+  CardHeader,
+  MetricTile,
+  MoneyAmount,
+  PageIntro,
+  SegmentedNav,
+} from "@/components/ui";
 import { loadPortfolioSnapshot } from "@/lib/data";
 import {
   loadRealizedRows,
@@ -182,76 +190,71 @@ export default async function PnlPage({
   const selectedPeriodLabel = periodLabel(period, nowYm);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-extrabold tracking-tight">손익</h1>
-        <p className="mt-1 text-sm text-muted">평가손익(실시간) · 실현손익 · 배당</p>
-      </div>
+    <div className="space-y-4">
+      <PageIntro subtitle="평가손익(실시간) · 실현손익 · 배당" />
 
       <Suspense fallback={null}>
         <PortfolioFilters accounts={accounts} />
       </Suspense>
 
-      <div className="flex gap-1.5">
-        {(
+      <SegmentedNav
+        label="손익 구분"
+        items={(
           [
             ["unrealized", "평가손익"],
             ["realized", "실현손익"],
             ["dividend", "배당"],
           ] as const
-        ).map(([id, label]) => (
-          <Link
-            key={id}
-            href={hrefFor({ tab: id })}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-              tab === id
-                ? "bg-brand text-white"
-                : "bg-surface text-muted ring-1 ring-line"
-            }`}
-          >
-            {label}
-          </Link>
-        ))}
-      </div>
+        ).map(([id, label]) => ({
+          id,
+          label,
+          href: hrefFor({ tab: id }),
+          active: tab === id,
+        }))}
+      />
 
       {tab === "unrealized" ? (
         <>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-            <div className="text-xs font-semibold text-muted">실시간 평가손익</div>
+          <Card padding="lg">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-muted">실시간 평가손익</div>
+              <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 ring-1 ring-line">
+                <SignedPct value={totalReturnPct} className="text-[11px]" />
+              </span>
+            </div>
             <p className="mt-0.5 text-[11px] font-medium text-muted">
               보유 잔고 × 현재 시세 기준
             </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <SignedAmount amount={totalUnrealized} className="text-2xl" />
-              <SignedPct value={totalReturnPct} className="text-sm" />
+            <div className="mt-1.5 leading-tight">
+              <SignedAmount amount={totalUnrealized} className="text-[28px]" />
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
-              <div>
-                <div className="text-[11px] text-muted">평가금액</div>
-                <div className="text-sm font-extrabold tabular-nums">
-                  {fmtKrw(totalValue)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-muted">매수원금</div>
-                <div className="text-sm font-extrabold tabular-nums">
-                  {fmtKrw(totalCost)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-muted">수익 종목</div>
-                <div className="text-sm font-extrabold tabular-nums text-up">
-                  {winners}개
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-muted">손실 종목</div>
-                <div className="text-sm font-extrabold tabular-nums text-down">
-                  {losers}개
-                </div>
-              </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3.5">
+              <MetricTile
+                label="평가금액"
+                value={<MoneyAmount amount={totalValue} className="text-sm" />}
+              />
+              <MetricTile
+                label="매수원금"
+                value={<MoneyAmount amount={totalCost} className="text-sm" />}
+              />
+              <MetricTile
+                label="수익 종목"
+                value={
+                  <span className="text-sm font-extrabold tabular-nums text-up">
+                    {winners}개
+                  </span>
+                }
+              />
+              <MetricTile
+                label="손실 종목"
+                value={
+                  <span className="text-sm font-extrabold tabular-nums text-down">
+                    {losers}개
+                  </span>
+                }
+              />
             </div>
-          </div>
+          </Card>
 
           <SimpleBarChart
             title="종목별 평가손익"
@@ -260,10 +263,8 @@ export default async function PnlPage({
             signed
           />
 
-          <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-              종목별 상세 ({unrealizedRows.length})
-            </div>
+          <Card padding="none" overflow>
+            <CardHeader title="종목별 상세" count={unrealizedRows.length} />
             {unrealizedRows.map((r) => {
               const href = holdingQuery
                 ? `/holdings/${encodeURIComponent(r.ticker)}?${holdingQuery}`
@@ -272,13 +273,14 @@ export default async function PnlPage({
                 <Link
                   key={r.ticker}
                   href={href}
-                  className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 transition-colors last:border-b-0 active:bg-canvas"
+                  prefetch
+                  className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0 press-row"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-extrabold tracking-tight">
+                    <div className="truncate text-sm font-extrabold tracking-tight text-ink">
                       {r.name}
                     </div>
-                    <div className="text-xs text-muted">
+                    <div className="sensitive-num text-xs tabular-nums text-muted">
                       {r.institution} · 원금 {fmtKrw(r.cost_krw)} → 평가{" "}
                       {fmtKrw(r.value_krw)}
                     </div>
@@ -297,28 +299,31 @@ export default async function PnlPage({
                 보유 종목이 없습니다.
               </p>
             ) : null}
-          </section>
+          </Card>
         </>
       ) : tab === "realized" ? (
         <>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
-            <div className="text-xs font-semibold text-muted">기간 실현손익</div>
-            <PeriodChips windows={periodChips} />
-            <p className="mt-2 text-[11px] font-semibold text-muted">
-              {selectedPeriodLabel}
-            </p>
-            <div className="mt-1">
-              <SignedAmount amount={total} className="text-2xl" />
+          <Card padding="lg">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-muted">기간 실현손익</div>
+              <span className="text-[11px] font-semibold text-muted">
+                {selectedPeriodLabel}
+              </span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-1.5 leading-tight">
+              <SignedAmount amount={total} className="text-[28px]" />
+            </div>
+            <PeriodChips windows={periodChips} />
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-3.5">
               {byKind.map((k) => (
-                <div key={k.label}>
-                  <div className="text-[11px] text-muted">{k.label}</div>
-                  <SignedAmount amount={k.value} className="text-sm" />
-                </div>
+                <MetricTile
+                  key={k.label}
+                  label={k.label}
+                  value={<SignedAmount amount={k.value} className="text-sm" />}
+                />
               ))}
             </div>
-          </div>
+          </Card>
           <TimeSeriesBarChart
             title="월별 실현손익"
             subtitle={selectedPeriodLabel}
@@ -326,20 +331,18 @@ export default async function PnlPage({
             signed
           />
           <SimpleBarChart title="종목별 실현손익" bars={byTicker} signed />
-          <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-              실현 원장
-            </div>
+          <Card padding="none" overflow>
+            <CardHeader title="실현 원장" count={realizedInPeriod.length} />
             {realizedInPeriod.slice(0, 40).map((r, i) => (
               <div
                 key={`${r.event_date}-${r.asset_ref}-${i}`}
                 className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-extrabold tracking-tight">
+                  <div className="text-sm font-extrabold tracking-tight text-ink">
                     {r.asset_name}
                   </div>
-                  <div className="text-xs text-muted">
+                  <div className="text-xs text-muted tabular-nums">
                     {r.event_date} · {r.pnl_kind_ko} · {r.detail}
                   </div>
                 </div>
@@ -353,30 +356,30 @@ export default async function PnlPage({
                 실현손익 데이터가 없습니다.
               </p>
             ) : null}
-          </section>
+          </Card>
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ["이번 달 배당", div.stats.month_krw],
-                ["올해 배당", div.stats.ytd_krw],
-                ["예상 월 배당", div.stats.expected_krw],
-                ["최근 12개월 평균", div.stats.avg_month_krw],
-              ] as const
-            ).map(([label, v]) => (
-              <div
-                key={label}
-                className="rounded-2xl border border-line bg-surface px-3 py-3 shadow-soft"
-              >
-                <div className="text-[11px] font-semibold text-muted">{label}</div>
-                <div className="mt-1">
-                  <SignedAmount amount={v} className="text-sm" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <Card padding="lg">
+            <div className="text-xs font-bold text-muted">올해 배당 (YTD)</div>
+            <div className="mt-1.5 leading-tight">
+              <SignedAmount amount={div.stats.ytd_krw} className="text-[28px]" />
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3.5">
+              <MetricTile
+                label="이번 달"
+                value={<SignedAmount amount={div.stats.month_krw} className="text-xs" />}
+              />
+              <MetricTile
+                label="예상 월 배당"
+                value={<SignedAmount amount={div.stats.expected_krw} className="text-xs" />}
+              />
+              <MetricTile
+                label="12개월 평균"
+                value={<SignedAmount amount={div.stats.avg_month_krw} className="text-xs" />}
+              />
+            </div>
+          </Card>
           <TimeSeriesBarChart
             title="월별 배당 수입"
             subtitle={selectedPeriodLabel}
@@ -384,10 +387,8 @@ export default async function PnlPage({
             windows={periodChips}
             signed
           />
-          <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <div className="border-b border-line px-4 py-3 text-sm font-extrabold">
-              최근 배당
-            </div>
+          <Card padding="none" overflow>
+            <CardHeader title="최근 배당" count={div.rows.length} />
             {div.rows.slice(0, 40).map((r, i) => {
               const isUsd = String(r.currency || "KRW").toUpperCase() === "USD";
               const krw = toKrwAmount(Number(r.amount) || 0, r.currency, usdkrw);
@@ -397,10 +398,10 @@ export default async function PnlPage({
                   className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0"
                 >
                   <div>
-                    <div className="text-sm font-extrabold">
+                    <div className="text-sm font-extrabold text-ink">
                       {r.name || r.ticker}
                     </div>
-                    <div className="text-xs text-muted">
+                    <div className="text-xs text-muted tabular-nums">
                       {String(r.pay_date).slice(0, 10)} · {r.ticker}
                     </div>
                   </div>
@@ -411,7 +412,7 @@ export default async function PnlPage({
                       className="text-sm"
                     />
                     {isUsd && usdkrw ? (
-                      <div className="text-[11px] font-medium tabular-nums text-muted">
+                      <div className="sensitive-num text-[11px] font-medium tabular-nums text-muted">
                         ≈ {fmtKrw(Math.abs(krw))}
                       </div>
                     ) : null}
@@ -424,7 +425,7 @@ export default async function PnlPage({
                 배당 내역이 없습니다.
               </p>
             ) : null}
-          </section>
+          </Card>
         </>
       )}
     </div>
