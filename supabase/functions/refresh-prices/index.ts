@@ -2,7 +2,12 @@
 // Korean 6-digit tickers → Naver, others → Yahoo; FX via Frankfurter
 // Also backfills holdings.name from the quote APIs.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  corsHeaders,
+  json,
+  requireCronOrCoupleUser,
+  serviceClient,
+} from "../_shared/gemini.ts";
 
 const PRIVATE = new Set(["SPACEX", "PRIVATE"]);
 const UA = { "User-Agent": "Bujattung/1.0" };
@@ -176,12 +181,13 @@ async function fetchMacroPriceRows(): Promise<{
   return { rows, errors };
 }
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    await requireCronOrCoupleUser(req);
+    const supabase = serviceClient();
     const { data: holdings, error } = await supabase
       .from("holdings")
       .select("ticker");
@@ -247,7 +253,7 @@ Deno.serve(async (_req) => {
       "compute_daily_snapshot",
     );
     if (snapErr) {
-      return Response.json({
+      return json({
         ok: true,
         updated: rows.length,
         fx,
@@ -255,7 +261,7 @@ Deno.serve(async (_req) => {
         errors: [...errors, `snapshot: ${snapErr.message}`],
       });
     }
-    return Response.json({
+    return json({
       ok: true,
       updated: rows.length,
       fx,
@@ -264,6 +270,7 @@ Deno.serve(async (_req) => {
       snapshot,
     });
   } catch (e) {
-    return Response.json({ ok: false, error: String(e) }, { status: 500 });
+    if (e instanceof Response) return e;
+    return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
 });

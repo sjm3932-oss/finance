@@ -8,6 +8,7 @@ import { HoldingList } from "@/components/HoldingList";
 import { PortfolioFilters, type FilterValue } from "@/components/PortfolioFilters";
 import { MonthlySummaryCard } from "@/components/MonthlySummaryCard";
 import { AlertBanners } from "@/components/AlertBanners";
+import { UpcomingCalendarWidget } from "@/components/UpcomingCalendarWidget";
 import { SignedAmount } from "@/components/SignedValue";
 import {
   Card,
@@ -19,6 +20,8 @@ import {
   SectionHeader,
 } from "@/components/ui";
 import type { YtdRealizedEntry } from "@/lib/data";
+import type { DividendRow } from "@/lib/insights";
+import type { CalendarDebtTx } from "@/lib/calendar";
 import {
   OWNERSHIP_KO,
   accountIdsForInstitution,
@@ -48,12 +51,15 @@ export function HomeClient({
   debtsAll,
   otherAssetsAll,
   depositsAll,
+  dividendsAll,
+  debtTxsAll,
   usdkrw,
   snaps,
   latestSnap,
   alerts,
   realizedYtd,
   monthIso,
+  todayIso,
 }: {
   initialFilters: FilterValue;
   accounts: AccountRow[];
@@ -61,12 +67,15 @@ export function HomeClient({
   debtsAll: DebtRow[];
   otherAssetsAll: OtherAssetRow[];
   depositsAll: DepositRow[];
+  dividendsAll: DividendRow[];
+  debtTxsAll: CalendarDebtTx[];
   usdkrw: number | null;
   snaps: DailySnap[];
   latestSnap: DailySnap | null;
   alerts: WealthAlert[];
   realizedYtd: YtdRealizedEntry[];
   monthIso: string;
+  todayIso: string;
 }) {
   const [filters, setFilters] = useState<FilterValue>(initialFilters);
 
@@ -190,6 +199,20 @@ export function HomeClient({
     return { items, totalGross };
   }, [accounts, debtsAll, depositsAll, liveAll, otherAssetsAll, usdkrw]);
 
+  const calendarInput = useMemo(
+    () => ({
+      accounts,
+      liveAll,
+      debts: debtsAll,
+      debtTxs: debtTxsAll,
+      deposits: depositsAll,
+      dividends: dividendsAll,
+      usdkrw,
+      todayIso,
+    }),
+    [accounts, liveAll, debtsAll, debtTxsAll, depositsAll, dividendsAll, usdkrw, todayIso]
+  );
+
   const isHouseholdView = !ownership && !institution;
   const queryStr = filterQuery({
     own: ownership,
@@ -246,6 +269,10 @@ export function HomeClient({
           </div>
         </Link>
       </div>
+
+      {!institution ? (
+        <UpcomingCalendarWidget input={calendarInput} ownership={ownership} />
+      ) : null}
 
       {isHouseholdView && snaps.length >= 2 ? (
         <NetWorthTrend snaps={snaps} title="순자산 추이" />

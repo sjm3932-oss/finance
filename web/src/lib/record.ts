@@ -29,6 +29,18 @@ export const DEBT_KIND_OPTIONS = [
   { value: "other", label: "기타" },
 ] as const;
 
+export const REPAYMENT_METHOD_OPTIONS = [
+  { value: "equal_payment", label: "원리금균등" },
+  { value: "equal_principal", label: "원금균등" },
+  { value: "bullet", label: "만기일시" },
+  { value: "other", label: "기타" },
+] as const;
+
+export const RATE_TYPE_OPTIONS = [
+  { value: "variable", label: "변동금리" },
+  { value: "fixed", label: "고정금리" },
+] as const;
+
 export const ACCOUNT_TYPE_OPTIONS = [
   { value: "brokerage", label: "증권" },
   { value: "bank", label: "은행" },
@@ -69,6 +81,56 @@ export function splitMonthlyPayment(
   }
   const principal = Math.min(bal, pay - interest);
   return { interest, principal };
+}
+
+export function estimateMonthlyDebtCashflow(debt: {
+  principal?: number | null;
+  interest_rate?: number | null;
+  repayment_method?: string | null;
+  monthly_payment?: number | null;
+}): {
+  monthlyInterest: number;
+  monthlyPrincipal: number;
+  monthlyTotal: number;
+} {
+  const bal = Math.max(0, Number(debt.principal) || 0);
+  if (bal <= 0) {
+    return { monthlyInterest: 0, monthlyPrincipal: 0, monthlyTotal: 0 };
+  }
+  const rate = Math.max(0, Number(debt.interest_rate) || 0);
+  const monthlyInterest = Math.round((bal * rate) / 100 / 12);
+  const configured = Math.max(0, Number(debt.monthly_payment) || 0);
+  const method = debt.repayment_method || "equal_payment";
+
+  if (method === "equal_principal") {
+    const monthlyPrincipal = configured > 0 ? Math.min(bal, Math.round(configured)) : 0;
+    return {
+      monthlyInterest,
+      monthlyPrincipal,
+      monthlyTotal: monthlyPrincipal + monthlyInterest,
+    };
+  }
+  if (method === "bullet") {
+    return {
+      monthlyInterest,
+      monthlyPrincipal: 0,
+      monthlyTotal: monthlyInterest,
+    };
+  }
+  if (configured > 0) {
+    const total = Math.min(bal + monthlyInterest, Math.round(configured));
+    const principal = Math.max(0, Math.min(bal, total - monthlyInterest));
+    return {
+      monthlyInterest: Math.min(monthlyInterest, total),
+      monthlyPrincipal: principal,
+      monthlyTotal: total,
+    };
+  }
+  return {
+    monthlyInterest,
+    monthlyPrincipal: 0,
+    monthlyTotal: monthlyInterest,
+  };
 }
 
 export type ActionResult = { ok: true; message: string } | { ok: false; message: string };

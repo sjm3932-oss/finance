@@ -129,7 +129,9 @@ export async function loadPortfolioSnapshot(
       () =>
         supabase
           .from("debts")
-          .select("id,lender,principal,due_date,ownership,interest_rate,debt_kind"),
+          .select(
+            "id,lender,principal,original_principal,due_date,ownership,interest_rate,debt_kind,repayment_method,rate_type,payment_day,monthly_payment,start_date,account_number,memo"
+          ),
       { optional: true, label: "debts" }
     ),
     safeSelectResult<OtherAssetRow>(
@@ -144,7 +146,7 @@ export async function loadPortfolioSnapshot(
         supabase
           .from("deposits")
           .select(
-            "id,institution,name,deposit_kind,principal,current_value,monthly_amount,interest_rate,start_date,maturity_date,balance_as_of,ownership,memo"
+            "id,institution,name,deposit_kind,principal,current_value,monthly_amount,interest_rate,start_date,maturity_date,balance_as_of,payment_day,ownership,memo"
           )
           .order("maturity_date"),
       { optional: true, label: "deposits" }
@@ -239,16 +241,27 @@ export async function loadPortfolioSnapshot(
 
   let debts = debtsRes.rows;
   if (debtsRes.failed) {
-    debts = (
-      await safeSelect<{ principal: number | null }>(
-        () => supabase.from("debts").select("principal"),
-        { optional: true, label: "debts-lean" }
-      )
-    ).map((d) => ({
-      lender: null,
-      principal: d.principal,
-      due_date: null,
-    }));
+    const d2 = await safeSelectResult<DebtRow>(
+      () =>
+        supabase
+          .from("debts")
+          .select("id,lender,principal,due_date,ownership,interest_rate,debt_kind"),
+      { optional: true, label: "debts-no-meta" }
+    );
+    if (!d2.failed) {
+      debts = d2.rows;
+    } else {
+      debts = (
+        await safeSelect<{ principal: number | null }>(
+          () => supabase.from("debts").select("principal"),
+          { optional: true, label: "debts-lean" }
+        )
+      ).map((d) => ({
+        lender: null,
+        principal: d.principal,
+        due_date: null,
+      }));
+    }
   }
 
   let otherAssets = otherRes.rows;
@@ -272,31 +285,54 @@ export async function loadPortfolioSnapshot(
 
   let depositsLoaded = depositRes.rows;
   if (depositRes.failed) {
-    const r2 = await safeSelectResult<DepositRow>(
+    const r1 = await safeSelectResult<DepositRow>(
       () =>
         supabase
           .from("deposits")
           .select(
-            "id,institution,name,deposit_kind,principal,current_value,monthly_amount,interest_rate,start_date,maturity_date,ownership,memo"
+            "id,institution,name,deposit_kind,principal,current_value,monthly_amount,interest_rate,start_date,maturity_date,balance_as_of,ownership,memo"
           )
           .order("maturity_date"),
-      { optional: true, label: "deposits-no-balance-as-of" }
+      { optional: true, label: "deposits-no-payment-day" }
     );
-    if (!r2.failed) {
-      depositsLoaded = r2.rows.map((d) => ({ ...d, balance_as_of: null }));
+    if (!r1.failed) {
+      depositsLoaded = r1.rows.map((d) => ({ ...d, payment_day: null }));
     } else {
-      depositsLoaded = (
-        await safeSelect<DepositRow>(
-          () =>
-            supabase
-              .from("deposits")
-              .select(
-                "id,institution,name,deposit_kind,principal,current_value,interest_rate,start_date,maturity_date,ownership,memo"
-              )
-              .order("maturity_date"),
-          { optional: true, label: "deposits-no-monthly" }
-        )
-      ).map((d) => ({ ...d, monthly_amount: 0, balance_as_of: null }));
+      const r2 = await safeSelectResult<DepositRow>(
+        () =>
+          supabase
+            .from("deposits")
+            .select(
+              "id,institution,name,deposit_kind,principal,current_value,monthly_amount,interest_rate,start_date,maturity_date,ownership,memo"
+            )
+            .order("maturity_date"),
+        { optional: true, label: "deposits-no-balance-as-of" }
+      );
+      if (!r2.failed) {
+        depositsLoaded = r2.rows.map((d) => ({
+          ...d,
+          balance_as_of: null,
+          payment_day: null,
+        }));
+      } else {
+        depositsLoaded = (
+          await safeSelect<DepositRow>(
+            () =>
+              supabase
+                .from("deposits")
+                .select(
+                  "id,institution,name,deposit_kind,principal,current_value,interest_rate,start_date,maturity_date,ownership,memo"
+                )
+                .order("maturity_date"),
+            { optional: true, label: "deposits-no-monthly" }
+          )
+        ).map((d) => ({
+          ...d,
+          monthly_amount: 0,
+          balance_as_of: null,
+          payment_day: null,
+        }));
+      }
     }
   }
 

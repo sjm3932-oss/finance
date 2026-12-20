@@ -50,6 +50,7 @@ export function DepositEditRow({ deposit }: { deposit: DepositRow & { id: string
             {prog
               ? ` · ${prog.paymentsMade}/${prog.paymentsTotal}회 · 월 ${fmtKrw(prog.monthly)}`
               : ""}
+            {deposit.payment_day ? ` · 매월 ${deposit.payment_day}일` : ""}
             {maturity ? ` · 만기 ${maturity}` : ""}
           </div>
           {deposit.memo ? (
@@ -92,6 +93,7 @@ export function DepositEditRow({ deposit }: { deposit: DepositRow & { id: string
               deposit.current_value,
               deposit.monthly_amount,
               deposit.balance_as_of,
+              deposit.payment_day,
               deposit.interest_rate,
               deposit.start_date,
               deposit.maturity_date,

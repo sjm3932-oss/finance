@@ -1,6 +1,14 @@
 // Nightly logical backup: dump public tables to Storage bucket `backups`, keep 7 days
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  corsHeaders,
+  json,
+  requireCronOrCoupleUser,
+  serviceClient,
+} from "../_shared/gemini.ts";
+
+// NEVER include secret tables (app_settings, kis_api_settings) in logical backups.
+const EXCLUDED_SECRET_TABLES = new Set(["app_settings", "kis_api_settings"]);
 
 const TABLES = [
   "users",
@@ -17,18 +25,23 @@ const TABLES = [
   "ocr_staging",
   "push_subscriptions",
   "allowed_emails",
-  "app_settings",
   "holding_daily_snapshots",
   "dividends",
   "debt_transactions",
+  "debt_rate_history",
+  "other_assets",
+  "deposits",
+  "allocation_targets",
+  "watchlist",
 ];
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    await requireCronOrCoupleUser(req);
+    const supabase = serviceClient();
 
     const dump: Record<string, unknown> = {
       exported_at: new Date().toISOString(),
@@ -36,11 +49,12 @@ Deno.serve(async (_req) => {
     };
 
     for (const table of TABLES) {
+      if (EXCLUDED_SECRET_TABLES.has(table)) continue;
       const { data, error } = await supabase.from(table).select("*");
       if (error) {
-        dump.tables[table] = { error: error.message };
+        (dump.tables as Record<string, unknown>)[table] = { error: error.message };
       } else {
-        dump.tables[table] = data;
+        (dump.tables as Record<string, unknown>)[table] = data;
       }
     }
 
@@ -70,13 +84,14 @@ Deno.serve(async (_req) => {
       }
     }
 
-    return Response.json({
+    return json({
       ok: true,
       path,
       bytes: body.length,
       removed,
     });
   } catch (e) {
-    return Response.json({ ok: false, error: String(e) }, { status: 500 });
+    if (e instanceof Response) return e;
+    return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
 });

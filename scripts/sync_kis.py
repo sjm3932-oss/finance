@@ -164,10 +164,20 @@ def _load_cached_token() -> str | None:
 
 def _save_cached_token(token: str, expires_in: int) -> None:
     until = _token_until(expires_in)
+    payload = json.dumps({"access_token": token, "expires_at": until.isoformat()})
     try:
-        TOKEN_PATH.write_text(
-            json.dumps({"access_token": token, "expires_at": until.isoformat()})
-        )
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(str(TOKEN_PATH), flags, 0o600)
+        try:
+            os.write(fd, payload.encode("utf-8"))
+        finally:
+            os.close(fd)
+        try:
+            os.chmod(TOKEN_PATH, 0o600)
+        except OSError:
+            pass
     except Exception:
         pass
 

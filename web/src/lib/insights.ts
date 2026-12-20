@@ -90,6 +90,18 @@ export const DEBT_KIND_KO: Record<string, string> = {
   other: "기타",
 };
 
+export const REPAYMENT_METHOD_KO: Record<string, string> = {
+  equal_payment: "원리금균등",
+  equal_principal: "원금균등",
+  bullet: "만기일시",
+  other: "기타",
+};
+
+export const RATE_TYPE_KO: Record<string, string> = {
+  fixed: "고정금리",
+  variable: "변동금리",
+};
+
 function sumOnDate(
   snaps: HoldingSnapRow[],
   on: string,

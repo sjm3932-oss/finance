@@ -26,11 +26,18 @@ type TabId = (typeof TABS)[number]["id"];
 async function loadDebtsFull() {
   const supabase = await createClient();
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("debts")
-      .select("id,lender,principal,interest_rate,debt_kind,due_date,ownership")
-      .order("lender");
-    return data || [];
+      .select(
+        "id,lender,principal,original_principal,interest_rate,debt_kind,due_date,ownership,account_id,memo,repayment_method,rate_type,payment_day,monthly_payment,start_date,account_number"
+      )
+      .order("principal", { ascending: false });
+    if (!error && data) return data;
+    const legacy = await supabase
+      .from("debts")
+      .select("id,lender,principal,original_principal,interest_rate,debt_kind,due_date,ownership,account_id,memo")
+      .order("principal", { ascending: false });
+    return legacy.data || [];
   } catch {
     return [];
   }

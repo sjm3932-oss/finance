@@ -531,6 +531,10 @@ function buildLoanHelpers(debts: Array<Record<string, unknown>>) {
       id: d.id,
       lender: d.lender,
       debt_kind: d.debt_kind,
+      repayment_method: d.repayment_method ?? null,
+      rate_type: d.rate_type ?? null,
+      payment_day: d.payment_day ?? null,
+      monthly_payment: d.monthly_payment ?? null,
       principal,
       interest_rate_pct: rate,
       due_date: d.due_date ?? null,
@@ -799,7 +803,7 @@ async function buildContext(
           .from("debt_transactions")
           .select("tx_date,tx_type,amount,debt_id")
           .order("tx_date", { ascending: false })
-          .limit(5),
+          .limit(20),
     recordOnly
       ? Promise.resolve({ data: [] as Array<Record<string, unknown>> })
       : admin
@@ -2029,7 +2033,7 @@ async function generateOnce(opts: {
 }) {
   async function runModel(model: string) {
     const url =
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${opts.apiKey}`;
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const thinkingConfig = minimalThinkingConfig(model);
     const generationConfig: Record<string, unknown> = {
       temperature: 0.25,
@@ -2048,7 +2052,10 @@ async function generateOnce(opts: {
     }
     return fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": opts.apiKey,
+      },
       body: JSON.stringify(body),
     });
   }

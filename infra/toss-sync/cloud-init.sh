@@ -48,8 +48,12 @@ KIS_ENV=real
 KIS_TRADE_LOOKBACK_DAYS=365
 ENV
 chmod 600 /opt/toss-sync/env.example
+chown ubuntu:ubuntu /opt/toss-sync/env.example
 if [ ! -f /opt/toss-sync/env ]; then
-  cp /opt/toss-sync/env.example /opt/toss-sync/env
+  install -m 600 -o ubuntu -g ubuntu /opt/toss-sync/env.example /opt/toss-sync/env
+else
+  chmod 600 /opt/toss-sync/env
+  chown ubuntu:ubuntu /opt/toss-sync/env
 fi
 echo "Fill /opt/toss-sync/env then: systemctl enable --now toss-sync-worker"
 echo "Public IP: $(curl -s https://ifconfig.me || true)"

@@ -57,6 +57,7 @@ function revalidateRecord() {
   revalidatePath("/more/other-assets");
   revalidatePath("/more/debts");
   revalidatePath("/more/deposits");
+  revalidatePath("/calendar");
 }
 
 export async function createAccount(formData: FormData): Promise<ActionResult> {
@@ -321,6 +322,7 @@ function omitLegacyDepositCols(data: Record<string, unknown>): Record<string, un
   const next = { ...data };
   delete next.monthly_amount;
   delete next.balance_as_of;
+  delete next.payment_day;
   return next;
 }
 
@@ -350,6 +352,9 @@ function readDepositPayload(
   const monthlyRaw = str(formData.get("monthly_amount"));
   const monthly_amount = monthlyRaw === "" ? 0 : num(formData.get("monthly_amount"));
   let balance_as_of = optionalDate(formData.get("balance_as_of"));
+  const payDayRaw = str(formData.get("payment_day"));
+  const payment_day =
+    monthlyKind && payDayRaw !== "" ? Math.trunc(num(formData.get("payment_day"))) : null;
 
   if (!institution) return { ok: false, message: "금융기관을 입력하세요." };
   if (!name) return { ok: false, message: "상품 이름을 입력하세요." };
@@ -376,6 +381,12 @@ function readDepositPayload(
     }
     if (current_value > 0 && !balance_as_of) balance_as_of = todayKst();
     if (!(current_value > 0)) balance_as_of = null;
+    if (
+      payment_day !== null &&
+      (!Number.isFinite(payment_day) || payment_day < 1 || payment_day > 31)
+    ) {
+      return { ok: false, message: "매월 납입일은 1~31 사이 숫자로 입력하세요." };
+    }
   } else if (!Number.isFinite(principal) || principal < 0) {
     return { ok: false, message: "원금을 확인하세요." };
   }
@@ -409,6 +420,7 @@ function readDepositPayload(
       start_date,
       maturity_date,
       balance_as_of: monthlyKind ? balance_as_of : null,
+      payment_day: monthlyKind ? payment_day : null,
       ownership,
       memo,
       updated_at: new Date().toISOString(),
@@ -425,7 +437,26 @@ export async function createDeposit(formData: FormData): Promise<ActionResult> {
       ...parsed.data,
       user_id: user.id,
     });
-    if (
+    if (error?.message?.includes("payment_day")) {
+      const withoutPayDay = { ...parsed.data };
+      delete withoutPayDay.payment_day;
+      const retry1 = await supabase.from("deposits").insert({
+        ...withoutPayDay,
+        user_id: user.id,
+      });
+      if (
+        retry1.error?.message?.includes("monthly_amount") ||
+        retry1.error?.message?.includes("balance_as_of")
+      ) {
+        const retry2 = await supabase.from("deposits").insert({
+          ...omitLegacyDepositCols(parsed.data),
+          user_id: user.id,
+        });
+        if (retry2.error) return dbFail(retry2.error);
+      } else if (retry1.error) {
+        return dbFail(retry1.error);
+      }
+    } else if (
       error?.message?.includes("monthly_amount") ||
       error?.message?.includes("balance_as_of")
     ) {
@@ -452,7 +483,26 @@ export async function updateDeposit(formData: FormData): Promise<ActionResult> {
     const parsed = readDepositPayload(formData);
     if (!parsed.ok) return fail(parsed.message);
     const { error } = await supabase.from("deposits").update(parsed.data).eq("id", id);
-    if (
+    if (error?.message?.includes("payment_day")) {
+      const withoutPayDay = { ...parsed.data };
+      delete withoutPayDay.payment_day;
+      const retry1 = await supabase
+        .from("deposits")
+        .update(withoutPayDay)
+        .eq("id", id);
+      if (
+        retry1.error?.message?.includes("monthly_amount") ||
+        retry1.error?.message?.includes("balance_as_of")
+      ) {
+        const retry2 = await supabase
+          .from("deposits")
+          .update(omitLegacyDepositCols(parsed.data))
+          .eq("id", id);
+        if (retry2.error) return dbFail(retry2.error);
+      } else if (retry1.error) {
+        return dbFail(retry1.error);
+      }
+    } else if (
       error?.message?.includes("monthly_amount") ||
       error?.message?.includes("balance_as_of")
     ) {
@@ -604,6 +654,79 @@ export async function createCashFlow(formData: FormData): Promise<ActionResult> 
   }
 }
 
+const REPAYMENT_METHODS = new Set([
+  "equal_payment",
+  "equal_principal",
+  "bullet",
+  "other",
+]);
+const RATE_TYPES = new Set(["fixed", "variable"]);
+
+function parseDebtMeta(formData: FormData):
+  | { ok: false; message: string }
+  | {
+      ok: true;
+      data: {
+        repayment_method: string;
+        rate_type: string;
+        payment_day: number | null;
+        monthly_payment: number | null;
+        start_date: string | null;
+        account_number: string | null;
+      };
+    } {
+  const repayment_method = str(formData.get("repayment_method")) || "equal_payment";
+  const rate_type = str(formData.get("rate_type")) || "variable";
+  const payDayRaw = str(formData.get("payment_day"));
+  const payment_day = payDayRaw === "" ? null : num(payDayRaw);
+  const monthlyRaw = str(formData.get("monthly_payment"));
+  const monthly_payment = monthlyRaw === "" ? null : num(monthlyRaw);
+  const start_date = optionalDate(formData.get("start_date"));
+  const account_number = str(formData.get("account_number")) || null;
+
+  if (!REPAYMENT_METHODS.has(repayment_method)) {
+    return { ok: false, message: "상환 방식을 확인하세요." };
+  }
+  if (!RATE_TYPES.has(rate_type)) {
+    return { ok: false, message: "금리 유형을 확인하세요." };
+  }
+  if (
+    payment_day !== null &&
+    (!Number.isInteger(payment_day) || payment_day < 1 || payment_day > 31)
+  ) {
+    return { ok: false, message: "매월 납입일은 1~31 사이 숫자로 입력하세요." };
+  }
+  if (
+    monthly_payment !== null &&
+    (!Number.isFinite(monthly_payment) || monthly_payment < 0)
+  ) {
+    return { ok: false, message: "월 납입액을 확인하세요." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      repayment_method,
+      rate_type,
+      payment_day,
+      monthly_payment,
+      start_date,
+      account_number,
+    },
+  };
+}
+
+function omitDebtMetaCols(data: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...data };
+  delete next.repayment_method;
+  delete next.rate_type;
+  delete next.payment_day;
+  delete next.monthly_payment;
+  delete next.start_date;
+  delete next.account_number;
+  return next;
+}
+
 export async function createDebt(formData: FormData): Promise<ActionResult> {
   try {
     const { supabase, user } = await requireAllowedUser();
@@ -627,6 +750,8 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
     if (!Number.isFinite(interest_rate) || interest_rate < 0) {
       return fail("이자율을 확인하세요.");
     }
+    const metaParsed = parseDebtMeta(formData);
+    if (!metaParsed.ok) return fail(metaParsed.message);
 
     const payload: Record<string, unknown> = {
       user_id: user.id,
@@ -638,6 +763,7 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
       due_date,
       ownership,
       memo,
+      ...metaParsed.data,
     };
     if (account_id) payload.account_id = account_id;
 
@@ -646,13 +772,21 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
       .insert(payload)
       .select("id")
       .single();
-    if (error && account_id) {
-      delete payload.account_id;
+    if (error) {
+      const lean = omitDebtMetaCols(payload);
       ({ data, error } = await supabase
         .from("debts")
-        .insert(payload)
+        .insert(lean)
         .select("id")
         .single());
+      if (error && account_id) {
+        delete lean.account_id;
+        ({ data, error } = await supabase
+          .from("debts")
+          .insert(lean)
+          .select("id")
+          .single());
+      }
     }
     if (error) return dbFail(error);
 
@@ -660,14 +794,102 @@ export async function createDebt(formData: FormData): Promise<ActionResult> {
       await supabase.from("debt_rate_history").insert({
         debt_id: data.id,
         user_id: user.id,
-        effective_date,
+        effective_date: metaParsed.data.start_date || effective_date,
         interest_rate,
-        memo: "등록 시 이자율",
+        memo: metaParsed.data.rate_type === "fixed" ? "실행 시 고정금리" : "등록 시 이자율",
       });
     }
 
     revalidateRecord();
     return ok("부채를 등록했습니다.");
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+export async function updateDebt(formData: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAllowedUser();
+    const id = str(formData.get("debt_id"));
+    const lender = str(formData.get("lender"));
+    const debt_kind = str(formData.get("debt_kind")) || "other";
+    const principal = num(formData.get("principal"));
+    let original_principal = num(formData.get("original_principal"));
+    const interest_rate = num(formData.get("interest_rate"));
+    const due_date = str(formData.get("due_date")) || null;
+    const account_id = str(formData.get("account_id")) || null;
+    const ownership = str(formData.get("ownership")) || "mine";
+    const memo = str(formData.get("memo")) || null;
+
+    if (!id) return fail("부채를 선택하세요.");
+    if (!lender) return fail("대출명/기관을 입력하세요.");
+    if (!OWNERSHIPS.has(ownership)) return fail("소유를 확인하세요.");
+    if (!Number.isFinite(principal) || principal < 0) return fail("잔금을 확인하세요.");
+    if (!Number.isFinite(original_principal) || original_principal <= 0) {
+      original_principal = principal;
+    }
+    if (!Number.isFinite(interest_rate) || interest_rate < 0) {
+      return fail("이자율을 확인하세요.");
+    }
+    const metaParsed = parseDebtMeta(formData);
+    if (!metaParsed.ok) return fail(metaParsed.message);
+
+    const payload: Record<string, unknown> = {
+      lender,
+      debt_kind,
+      principal,
+      original_principal,
+      interest_rate,
+      due_date,
+      ownership,
+      account_id,
+      memo,
+      ...metaParsed.data,
+    };
+
+    let { error } = await supabase.from("debts").update(payload).eq("id", id);
+    if (error) {
+      ({ error } = await supabase
+        .from("debts")
+        .update(omitDebtMetaCols(payload))
+        .eq("id", id));
+    }
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok(`${lender} 정보를 저장했습니다.`);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+export async function deleteDebt(formData: FormData): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAllowedUser();
+    const id = str(formData.get("debt_id"));
+    if (!id) return fail("부채를 선택하세요.");
+    const { error } = await supabase.from("debts").delete().eq("id", id);
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok("부채와 연결된 상환 이력을 삭제했습니다.");
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+export async function deleteDebtTransaction(
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAllowedUser();
+    const id = str(formData.get("tx_id"));
+    if (!id) return fail("삭제할 상환 이력을 선택하세요.");
+    const { error } = await supabase
+      .from("debt_transactions")
+      .delete()
+      .eq("id", id);
+    if (error) return dbFail(error);
+    revalidateRecord();
+    return ok("상환 이력을 삭제했습니다. 잔금이 자동 반영됩니다.");
   } catch (e) {
     return fail(e instanceof Error ? e.message : "실패했습니다.");
   }
@@ -875,6 +1097,116 @@ export async function adjustDebt(formData: FormData): Promise<ActionResult> {
         : withInterest
           ? `중도상환을 기록했습니다. (원금 ${Math.round(amount).toLocaleString("ko-KR")}원 · 이자 ${Math.round(interest_portion).toLocaleString("ko-KR")}원)`
           : "원금 상환을 기록했습니다."
+    );
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "실패했습니다.");
+  }
+}
+
+type BatchPaymentItem = {
+  debt_id: string;
+  tx_date: string;
+  amount: number;
+  principal_portion: number;
+  interest_portion: number;
+  memo?: string;
+};
+
+export async function recordBatchDebtPayments(
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const { supabase, user } = await requireAllowedUser();
+    const raw = str(formData.get("items_json"));
+    if (!raw) return fail("기록할 항목을 선택하세요.");
+
+    let items: BatchPaymentItem[];
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || !parsed.length) {
+        return fail("기록할 항목을 1건 이상 선택하세요.");
+      }
+      items = parsed;
+    } catch {
+      return fail("납부 항목 형식이 올바르지 않습니다.");
+    }
+
+    const debtIds = [...new Set(items.map((i) => String(i.debt_id || "")).filter(Boolean))];
+    if (!debtIds.length) return fail("선택된 부채가 없습니다.");
+
+    const { data: debtsData, error: derr } = await supabase
+      .from("debts")
+      .select("id,lender,principal,interest_rate")
+      .in("id", debtIds);
+    if (derr) return dbFail(derr);
+
+    const debtMap = new Map(
+      (debtsData || []).map((d) => [
+        d.id as string,
+        {
+          lender: String(d.lender || ""),
+          principal: Number(d.principal || 0),
+          interest_rate: Number(d.interest_rate || 0),
+        },
+      ])
+    );
+
+    const inserts: Array<Record<string, unknown>> = [];
+    let totalAmt = 0;
+    let totalPrin = 0;
+    let totalIntr = 0;
+
+    for (const item of items) {
+      const debt = debtMap.get(item.debt_id);
+      if (!debt) return fail("일부 부채를 찾을 수 없습니다.");
+
+      const tx_date = String(item.tx_date || "").trim() || todayKst();
+      const amount = Number(item.amount);
+      const principal = Number(item.principal_portion);
+      const interest = Number(item.interest_portion);
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return fail(`${debt.lender}: 납부 금액을 확인하세요.`);
+      }
+      if (!Number.isFinite(principal) || principal < 0 || !Number.isFinite(interest) || interest < 0) {
+        return fail(`${debt.lender}: 원금·이자 금액을 확인하세요.`);
+      }
+      if (Math.abs(principal + interest - amount) > 1) {
+        return fail(`${debt.lender}: 원금 + 이자 합계가 총액과 다릅니다.`);
+      }
+      if (principal > debt.principal) {
+        return fail(`${debt.lender}: 원금 상환액이 현재 잔금을 초과합니다.`);
+      }
+
+      const balBefore = debt.principal;
+      const balAfter = Math.max(balBefore - principal, 0);
+      debt.principal = balAfter;
+
+      inserts.push({
+        debt_id: item.debt_id,
+        user_id: user.id,
+        tx_type: "payment",
+        amount,
+        tx_date,
+        memo: String(item.memo || "").trim() || "월 원리금 납부",
+        interest_portion: interest,
+        principal_portion: principal,
+        balance_before: balBefore,
+        balance_after: balAfter,
+        rate_used: debt.interest_rate,
+      });
+
+      totalAmt += amount;
+      totalPrin += principal;
+      totalIntr += interest;
+    }
+
+    const { error } = await supabase.from("debt_transactions").insert(inserts);
+    if (error) return dbFail(error);
+
+    revalidateRecord();
+    return ok(
+      `${inserts.length}건 납부를 일괄 기록했습니다. (합계 ${Math.round(totalAmt).toLocaleString("ko-KR")}원 · 원금 ${Math.round(totalPrin).toLocaleString("ko-KR")}원 · 이자 ${Math.round(totalIntr).toLocaleString("ko-KR")}원)`
     );
   } catch (e) {
     return fail(e instanceof Error ? e.message : "실패했습니다.");

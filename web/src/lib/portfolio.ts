@@ -67,6 +67,7 @@ export type DepositRow = {
   start_date: string | null;
   maturity_date: string | null;
   balance_as_of?: string | null;
+  payment_day?: number | null;
   ownership: string | null;
   memo?: string | null;
 };
@@ -122,10 +123,19 @@ export type DebtRow = {
   id?: string;
   lender: string | null;
   principal: number | null;
+  original_principal?: number | null;
   due_date: string | null;
   ownership?: string | null;
   interest_rate?: number | null;
   debt_kind?: string | null;
+  repayment_method?: string | null;
+  rate_type?: string | null;
+  payment_day?: number | null;
+  monthly_payment?: number | null;
+  start_date?: string | null;
+  account_number?: string | null;
+  memo?: string | null;
+  account_id?: string | null;
 };
 
 export type DailySnap = {

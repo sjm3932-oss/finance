@@ -17,6 +17,7 @@ function pageTitleFor(pathname: string): string | null {
   if (pathname.startsWith("/more/other-assets")) return "기타자산";
   if (pathname.startsWith("/more/tax")) return "세금";
   if (pathname === "/more") return "더보기";
+  if (pathname.startsWith("/calendar")) return "자산 캘린더";
   if (pathname.startsWith("/pnl")) return "손익";
   if (pathname.startsWith("/record")) return "기록하기";
   if (pathname.startsWith("/ocr/review")) return "OCR 검토";

@@ -6,6 +6,7 @@ import {
   Card,
   IconBank,
   IconBuilding,
+  IconCalendar,
   IconCamera,
   IconChat,
   IconChevronRight,
@@ -77,6 +78,13 @@ const SECTIONS: { heading: string; items: MenuLink[] }[] = [
   {
     heading: "자산 상세",
     items: [
+      {
+        title: "자산 캘린더",
+        body: "대출·적금 납입 · 만기 D-Day · 예상 배당",
+        href: "/calendar",
+        icon: IconCalendar,
+        iconTone: "bg-warn-soft text-warn",
+      },
       {
         title: "순자산 구성",
         body: "트리맵 · 현금 · 예적금 · 기타 · 부채 통합",

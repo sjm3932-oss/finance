@@ -418,3 +418,28 @@ export function IconChat({ size = 18, active, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconCalendar({ size = 18, active, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect
+        x="3.5"
+        y="5"
+        width="17"
+        height="15.5"
+        rx="2.5"
+        stroke="currentColor"
+        strokeWidth={strokeWidth(active)}
+      />
+      <path
+        d="M8 3.2v3.2M16 3.2v3.2M3.5 9.8h17"
+        stroke="currentColor"
+        strokeWidth={strokeWidth(active)}
+        strokeLinecap="round"
+      />
+      <circle cx="8.5" cy="14" r="1" fill="currentColor" />
+      <circle cx="12" cy="14" r="1" fill="currentColor" />
+      <circle cx="15.5" cy="14" r="1" fill="currentColor" />
+    </svg>
+  );
+}

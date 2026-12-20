@@ -13,6 +13,10 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
   try {
+    if (req.method !== "GET" && req.method !== "POST") {
+      return json({ ok: false, error: "POST only" }, 405);
+    }
+    const { user } = await requireCoupleUser(req);
     const admin = serviceClient();
 
     if (req.method === "GET") {
@@ -34,9 +38,6 @@ Deno.serve(async (req) => {
         worker_seen_at: worker?.seen_at ?? null,
       });
     }
-
-    if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
-    const { user } = await requireCoupleUser(req);
 
     let body: Record<string, unknown> = {};
     try {

@@ -14,6 +14,7 @@ import {
   normalizeSeries,
 } from "@/lib/insights";
 import type { DailySnap, DebtRow } from "@/lib/portfolio";
+import { estimateMonthlyDebtCashflow } from "@/lib/record";
 import { fmtUnitPrice } from "@/lib/money";
 import {
   buildNameIndex,
@@ -415,22 +416,54 @@ export type DebtRateRow = {
   memo: string | null;
 };
 
+export type DebtSummaryRow = {
+  debt_id: string;
+  tx_count: number;
+  payment_count: number;
+  total_interest_paid: number;
+  total_principal_paid: number;
+  total_paid: number;
+  last_tx_date: string | null;
+};
+
+export type DebtKindSummary = {
+  kind: string;
+  count: number;
+  value: number;
+  pct: number;
+  original: number;
+  repaid: number;
+  monthlyPayment: number;
+  monthlyInterest: number;
+  weightedRate: number;
+};
+
 export async function loadDebtDashboard(accountIds: string[] | null) {
   const supabase = await createClient();
-  let debts = await safeSelect<
-    DebtRow & {
-      original_principal?: number | null;
-      memo?: string | null;
-      account_id?: string | null;
-    }
-  >(() =>
-    supabase
-      .from("debts")
-      .select(
-        "id,lender,principal,due_date,ownership,interest_rate,debt_kind,original_principal,memo,account_id"
-      )
-      .order("principal", { ascending: false })
+  let debts = await safeSelect<DebtRow>(
+    () =>
+      supabase
+        .from("debts")
+        .select(
+          "id,lender,principal,due_date,ownership,interest_rate,debt_kind,original_principal,memo,account_id,repayment_method,rate_type,payment_day,monthly_payment,start_date,account_number"
+        )
+        .order("principal", { ascending: false }),
+    { label: "debts" }
   );
+  if (!debts.length) {
+    // Fallback if metadata columns aren't migrated yet
+    const legacy = await safeSelect<DebtRow>(
+      () =>
+        supabase
+          .from("debts")
+          .select(
+            "id,lender,principal,due_date,ownership,interest_rate,debt_kind,original_principal,memo,account_id"
+          )
+          .order("principal", { ascending: false }),
+      { label: "debts-legacy" }
+    );
+    if (legacy.length) debts = legacy;
+  }
   if (accountIds) {
     debts = debts.filter(
       (d) => !d.account_id || accountIds.includes(d.account_id)
@@ -440,28 +473,90 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
   const debtIds = debts.map((d) => d.id).filter(Boolean) as string[];
   let txs: DebtTxRow[] = [];
   let rateHistory: DebtRateRow[] = [];
+  let summaryRows: DebtSummaryRow[] = [];
   if (debtIds.length) {
-    [txs, rateHistory] = await Promise.all([
-      safeSelect<DebtTxRow>(() =>
-        supabase
-          .from("debt_transactions")
-          .select(
-            "id,debt_id,tx_date,tx_type,amount,interest_portion,principal_portion,balance_before,balance_after,rate_used,memo"
-          )
-          .in("debt_id", debtIds)
-          .order("tx_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(200)
+    [txs, rateHistory, summaryRows] = await Promise.all([
+      safeSelect<DebtTxRow>(
+        () =>
+          supabase
+            .from("debt_transactions")
+            .select(
+              "id,debt_id,tx_date,tx_type,amount,interest_portion,principal_portion,balance_before,balance_after,rate_used,memo"
+            )
+            .in("debt_id", debtIds)
+            .order("tx_date", { ascending: false })
+            .order("created_at", { ascending: false })
+            .limit(1000),
+        { label: "debt_transactions" }
       ),
-      safeSelect<DebtRateRow>(() =>
-        supabase
-          .from("debt_rate_history")
-          .select("id,debt_id,effective_date,interest_rate,memo")
-          .in("debt_id", debtIds)
-          .order("effective_date", { ascending: false })
-          .limit(50)
+      safeSelect<DebtRateRow>(
+        () =>
+          supabase
+            .from("debt_rate_history")
+            .select("id,debt_id,effective_date,interest_rate,memo")
+            .in("debt_id", debtIds)
+            .order("effective_date", { ascending: false })
+            .limit(100),
+        { label: "debt_rate_history" }
+      ),
+      safeSelect<DebtSummaryRow>(
+        () =>
+          supabase
+            .from("v_debt_summary")
+            .select(
+              "debt_id,tx_count,payment_count,total_interest_paid,total_principal_paid,total_paid,last_tx_date"
+            )
+            .in("debt_id", debtIds),
+        { label: "v_debt_summary" }
       ),
     ]);
+  }
+
+  const summaryByDebt: Record<string, DebtSummaryRow> = {};
+  if (summaryRows.length > 0) {
+    for (const s of summaryRows) {
+      summaryByDebt[s.debt_id] = {
+        debt_id: s.debt_id,
+        tx_count: Number(s.tx_count || 0),
+        payment_count: Number(s.payment_count || 0),
+        total_interest_paid: Number(s.total_interest_paid || 0),
+        total_principal_paid: Number(s.total_principal_paid || 0),
+        total_paid: Number(s.total_paid || 0),
+        last_tx_date: s.last_tx_date ? String(s.last_tx_date).slice(0, 10) : null,
+      };
+    }
+  } else {
+    // Fallback aggregation from fetched transactions when view is unavailable
+    for (const t of txs) {
+      const cur = summaryByDebt[t.debt_id] || {
+        debt_id: t.debt_id,
+        tx_count: 0,
+        payment_count: 0,
+        total_interest_paid: 0,
+        total_principal_paid: 0,
+        total_paid: 0,
+        last_tx_date: null,
+      };
+      cur.tx_count += 1;
+      const isOutflow =
+        t.tx_type === "payment" ||
+        t.tx_type === "repayment" ||
+        t.tx_type === "decrease";
+      if (isOutflow) {
+        cur.payment_count += 1;
+        cur.total_paid += Number(t.amount || 0);
+        cur.total_principal_paid +=
+          t.tx_type === "payment"
+            ? Number(t.principal_portion || 0)
+            : Number(t.principal_portion ?? t.amount ?? 0);
+      }
+      cur.total_interest_paid += Number(t.interest_portion || 0);
+      const dStr = String(t.tx_date).slice(0, 10);
+      if (!cur.last_tx_date || dStr > cur.last_tx_date) {
+        cur.last_tx_date = dStr;
+      }
+      summaryByDebt[t.debt_id] = cur;
+    }
   }
 
   const total = debts.reduce((s, d) => s + Number(d.principal || 0), 0);
@@ -469,32 +564,90 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
     (s, d) => s + Number(d.original_principal ?? d.principal ?? 0),
     0
   );
-  const totalInterestPaid = txs.reduce(
-    (s, t) => s + Number(t.interest_portion || 0),
+  const summaryValues = Object.values(summaryByDebt);
+  const totalInterestPaid = summaryValues.reduce(
+    (s, r) => s + r.total_interest_paid,
     0
   );
-  const totalPaid = txs.reduce((s, t) => {
-    if (t.tx_type === "payment" || t.tx_type === "repayment" || t.tx_type === "decrease") {
-      return s + Number(t.amount || 0);
+  const totalPaid = summaryValues.reduce((s, r) => s + r.total_paid, 0);
+  const totalPaymentCount = summaryValues.reduce(
+    (s, r) => s + r.payment_count,
+    0
+  );
+
+  let weightedRateNum = 0;
+  let estimatedMonthlyInterest = 0;
+  let estimatedMonthlyPayment = 0;
+
+  const byKindMap = new Map<
+    string,
+    {
+      count: number;
+      value: number;
+      original: number;
+      monthlyPayment: number;
+      monthlyInterest: number;
+      weightedRateNum: number;
     }
-    return s;
-  }, 0);
-  const byKind = new Map<string, number>();
+  >();
+
   for (const d of debts) {
+    const bal = Number(d.principal || 0);
+    const dOrig = Number(d.original_principal ?? bal);
+    const rate = Number(d.interest_rate || 0);
+    const cf = estimateMonthlyDebtCashflow(d);
+    weightedRateNum += bal * rate;
+    estimatedMonthlyInterest += cf.monthlyInterest;
+    estimatedMonthlyPayment += cf.monthlyTotal;
+
     const k = d.debt_kind || "other";
-    byKind.set(k, (byKind.get(k) || 0) + Number(d.principal || 0));
+    const entry = byKindMap.get(k) || {
+      count: 0,
+      value: 0,
+      original: 0,
+      monthlyPayment: 0,
+      monthlyInterest: 0,
+      weightedRateNum: 0,
+    };
+    entry.count += 1;
+    entry.value += bal;
+    entry.original += dOrig;
+    entry.monthlyPayment += cf.monthlyTotal;
+    entry.monthlyInterest += cf.monthlyInterest;
+    entry.weightedRateNum += bal * rate;
+    byKindMap.set(k, entry);
   }
+
+  const weightedAvgRate = total > 0 ? weightedRateNum / total : 0;
+  const byKind: DebtKindSummary[] = [...byKindMap.entries()]
+    .map(([kind, x]) => ({
+      kind,
+      count: x.count,
+      value: x.value,
+      pct: total > 0 ? (x.value / total) * 100 : 0,
+      original: x.original,
+      repaid: Math.max(0, x.original - x.value),
+      monthlyPayment: x.monthlyPayment,
+      monthlyInterest: x.monthlyInterest,
+      weightedRate: x.value > 0 ? x.weightedRateNum / x.value : 0,
+    }))
+    .sort((a, b) => b.value - a.value);
 
   return {
     debts,
     txs,
     rateHistory,
+    summaryByDebt,
     total,
     original: orig,
     repaid: Math.max(0, orig - total),
     totalInterestPaid,
     totalPaid,
-    byKind: [...byKind.entries()].map(([kind, value]) => ({ kind, value })),
+    totalPaymentCount,
+    weightedAvgRate,
+    estimatedMonthlyInterest,
+    estimatedMonthlyPayment,
+    byKind,
   };
 }
 
@@ -541,3 +694,73 @@ export async function loadTaxYear(year?: number) {
 }
 
 export { dividendStats };
+
+export async function loadCalendarSupport(opts?: {
+  includeTrades?: boolean;
+  debtTxMonthsBack?: number;
+}) {
+  const supabase = await createClient();
+  const txDays = (opts?.debtTxMonthsBack ?? 14) * 31;
+  const txCutoff = daysAgoKst(txDays);
+  const tradeCutoff = daysAgoKst(370);
+
+  const [dividends, debtTxs, trades] = await Promise.all([
+    safeSelect<DividendRow>(
+      () =>
+        supabase
+          .from("dividends")
+          .select("id,pay_date,ticker,name,amount,currency,account_id,memo")
+          .order("pay_date", { ascending: false })
+          .limit(600),
+      { label: "calendar-dividends" }
+    ),
+    safeSelect<{
+      id: string;
+      debt_id: string;
+      tx_date: string;
+      tx_type: string;
+      amount: number | null;
+      principal_portion: number | null;
+      interest_portion: number | null;
+      memo: string | null;
+    }>(
+      () =>
+        supabase
+          .from("debt_transactions")
+          .select(
+            "id,debt_id,tx_date,tx_type,amount,principal_portion,interest_portion,memo"
+          )
+          .gte("tx_date", txCutoff)
+          .order("tx_date", { ascending: false })
+          .limit(500),
+      { label: "calendar-debt-txs" }
+    ),
+    opts?.includeTrades
+      ? safeSelect<{
+          id: string;
+          account_id: string;
+          trade_date: string;
+          ticker: string;
+          trade_type: string;
+          price: number | null;
+          quantity: number | null;
+          fee: number | null;
+          currency: string | null;
+          realized_pnl: number | null;
+        }>(
+          () =>
+            supabase
+              .from("trades")
+              .select(
+                "id,account_id,trade_date,ticker,trade_type,price,quantity,fee,currency,realized_pnl"
+              )
+              .gte("trade_date", tradeCutoff)
+              .order("trade_date", { ascending: false })
+              .limit(400),
+          { label: "calendar-trades" }
+        )
+      : Promise.resolve([]),
+  ]);
+
+  return { dividends, debtTxs, trades };
+}

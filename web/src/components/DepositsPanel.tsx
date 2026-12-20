@@ -63,6 +63,7 @@ export function DepositsPanel({ rows }: { rows: DepositRow[] }) {
                       {prog
                         ? ` · ${prog.paymentsMade}/${prog.paymentsTotal}회 · 월 ${fmtKrw(prog.monthly)}`
                         : ""}
+                      {r.payment_day ? ` · 매월 ${r.payment_day}일` : ""}
                       {rate > 0 ? ` · 연 ${rate}%` : ""}
                       {maturity ? ` · 만기 ${maturity}` : ""}
                     </div>

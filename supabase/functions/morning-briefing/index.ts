@@ -1,11 +1,14 @@
 // Morning briefing: snapshot context → Gemini → Web Push to all subscriptions
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import {
+  corsHeaders,
   FALLBACK_GEMINI_MODEL,
+  json,
   minimalThinkingConfig,
+  requireCronOrCoupleUser,
   resolveGeminiModel,
+  serviceClient,
 } from "../_shared/gemini.ts";
 
 async function geminiBrief(prompt: string, apiKey: string) {
@@ -13,7 +16,7 @@ async function geminiBrief(prompt: string, apiKey: string) {
 
   async function runModel(model: string) {
     const url =
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const thinkingConfig = minimalThinkingConfig(model);
     const generationConfig: Record<string, unknown> = {
       temperature: 0.4,
@@ -24,7 +27,10 @@ async function geminiBrief(prompt: string, apiKey: string) {
     }
     return fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig,
@@ -47,12 +53,13 @@ async function geminiBrief(prompt: string, apiKey: string) {
   return text.trim();
 }
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   try {
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    await requireCronOrCoupleUser(req);
+    const supabase = serviceClient();
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiKey) throw new Error("GEMINI_API_KEY missing in function secrets");
 
@@ -128,13 +135,14 @@ portfolio=${JSON.stringify(compactPortfolio)}`;
       }
     }
 
-    return Response.json({
+    return json({
       ok: true,
       briefing,
       pushSent,
       pushErrors: pushErrors.slice(0, 5),
     });
   } catch (e) {
-    return Response.json({ ok: false, error: String(e) }, { status: 500 });
+    if (e instanceof Response) return e;
+    return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
 });

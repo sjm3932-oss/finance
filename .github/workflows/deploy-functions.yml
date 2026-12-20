@@ -1,5 +1,5 @@
 name: Deploy Edge Functions
-# Deploys app-gateway, toss-sync, kis-sync, and wealth-chat to Supabase.
+# Deploys all Supabase Edge Functions for the project.
 
 on:
   workflow_dispatch:
@@ -7,6 +7,9 @@ on:
     paths:
       - "supabase/functions/**"
       - ".github/workflows/deploy-functions.yml"
+
+permissions:
+  contents: read
 
 jobs:
   deploy-edge-functions:
@@ -33,18 +36,9 @@ jobs:
             echo "skip=0" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Deploy app-gateway
+      - name: Deploy Edge Functions
         if: steps.token.outputs.skip != '1'
-        run: supabase functions deploy app-gateway --project-ref "$PROJECT_REF" --yes
-
-      - name: Deploy toss-sync
-        if: steps.token.outputs.skip != '1'
-        run: supabase functions deploy toss-sync --project-ref "$PROJECT_REF" --yes
-
-      - name: Deploy kis-sync
-        if: steps.token.outputs.skip != '1'
-        run: supabase functions deploy kis-sync --project-ref "$PROJECT_REF" --yes
-
-      - name: Deploy wealth-chat
-        if: steps.token.outputs.skip != '1'
-        run: supabase functions deploy wealth-chat --project-ref "$PROJECT_REF" --yes
+        run: |
+          for fn in app-gateway toss-sync kis-sync wealth-chat ocr-parse morning-briefing nightly-backup refresh-prices; do
+            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --yes
+          done

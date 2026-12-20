@@ -28,6 +28,9 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
   const [balanceAsOf, setBalanceAsOf] = useState(
     deposit?.balance_as_of ? String(deposit.balance_as_of).slice(0, 10) : ""
   );
+  const [paymentDay, setPaymentDay] = useState(
+    deposit?.payment_day ? String(deposit.payment_day) : ""
+  );
   const [rate, setRate] = useState(String(Number(deposit?.interest_rate || 0)));
   const [start, setStart] = useState(
     deposit?.start_date ? String(deposit.start_date).slice(0, 10) : ""
@@ -69,18 +72,33 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
       {monthlyKind ? (
         <>
           <input type="hidden" name="principal" value={0} />
-          <Field label="월 납입액(원)">
-            <input
-              name="monthly_amount"
-              type="number"
-              min={0}
-              step={10000}
-              className={inputClass}
-              value={monthly}
-              onChange={(e) => setMonthly(e.target.value)}
-              placeholder="납입 중단이면 0"
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="월 납입액(원)">
+              <input
+                name="monthly_amount"
+                type="number"
+                min={0}
+                step={10000}
+                className={inputClass}
+                value={monthly}
+                onChange={(e) => setMonthly(e.target.value)}
+                placeholder="납입 중단이면 0"
+              />
+            </Field>
+            <Field label="매월 납입일(선택)">
+              <input
+                name="payment_day"
+                type="number"
+                min={1}
+                max={31}
+                step={1}
+                className={inputClass}
+                value={paymentDay}
+                onChange={(e) => setPaymentDay(e.target.value)}
+                placeholder="비우면 가입일 기준"
+              />
+            </Field>
+          </div>
           <p className="text-xs text-muted">
             이미 넣고 있는 적금·청약은 <span className="text-ink">실제 가입일</span>을
             넣으면 지금까지 회차가 자동으로 잡힙니다. 은행 잔액이 다르면 아래{" "}
@@ -117,6 +135,7 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
         <>
           <input type="hidden" name="monthly_amount" value={0} />
           <input type="hidden" name="balance_as_of" value="" />
+          <input type="hidden" name="payment_day" value="" />
           <div className="grid grid-cols-2 gap-3">
             <Field label="원금(원)">
               <input

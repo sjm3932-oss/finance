@@ -1,6 +1,7 @@
 import { HomeClient } from "@/components/HomeClient";
 import { loadPortfolioSnapshot } from "@/lib/data";
-import { monthStartKst } from "@/lib/dates";
+import { loadCalendarSupport } from "@/lib/data-insights";
+import { monthStartKst, todayKst } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -10,14 +11,17 @@ export default async function HomePage({
   searchParams: Promise<{ own?: string; inst?: string; sub?: string }>;
 }) {
   const sp = await searchParams;
-  const snap = await loadPortfolioSnapshot(
-    {
-      ownership: sp.own,
-      institution: sp.inst,
-      sub: sp.sub,
-    },
-    { includeSnaps: true, includeAlerts: true, includeRealized: true }
-  );
+  const [snap, calSupport] = await Promise.all([
+    loadPortfolioSnapshot(
+      {
+        ownership: sp.own,
+        institution: sp.inst,
+        sub: sp.sub,
+      },
+      { includeSnaps: true, includeAlerts: true, includeRealized: true }
+    ),
+    loadCalendarSupport({ includeTrades: false, debtTxMonthsBack: 2 }),
+  ]);
 
   return (
     <HomeClient
@@ -31,12 +35,15 @@ export default async function HomePage({
       debtsAll={snap.debtsAll}
       otherAssetsAll={snap.otherAssetsAll}
       depositsAll={snap.depositsAll}
+      dividendsAll={calSupport.dividends}
+      debtTxsAll={calSupport.debtTxs}
       usdkrw={snap.usdkrw}
       snaps={snap.snaps}
       latestSnap={snap.latestSnap}
       alerts={snap.alerts}
       realizedYtd={snap.realizedYtd}
       monthIso={monthStartKst()}
+      todayIso={todayKst()}
     />
   );
 }
