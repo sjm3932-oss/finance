@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { daysAgoKst } from "@/lib/dates";
+import { daysAgoKst, todayKst } from "@/lib/dates";
 import {
   PeriodChange,
   HoldingSnapRow,
@@ -119,64 +119,91 @@ export async function loadRealizedRows(
   const supabase = await createClient();
   const rows: RealizedRow[] = [];
 
-  const [tradesAll, dividendsAll, cash, holdingNames] = await Promise.all([
-    safeSelect<{
-      trade_date: string;
-      ticker: string;
-      realized_pnl: number | null;
-      currency: string | null;
-      account_id: string;
-      quantity: number | null;
-      price: number | null;
-      trade_type: string;
-    }>(() =>
-      supabase
-        .from("trades")
-        .select(
-          "trade_date,ticker,realized_pnl,currency,account_id,quantity,price,trade_type"
-        )
-        .eq("trade_type", "sell")
-        .not("realized_pnl", "is", null)
-        .order("trade_date", { ascending: false })
-        .limit(500)
-    ),
-    safeSelect<{
-      pay_date: string;
-      ticker: string;
-      name: string | null;
-      amount: number;
-      currency: string | null;
-      account_id: string | null;
-    }>(() =>
-      supabase
-        .from("dividends")
-        .select("pay_date,ticker,name,amount,currency,account_id")
-        .order("pay_date", { ascending: false })
-        .limit(500)
-    ),
-    safeSelect<{
-      flow_date: string;
-      category: string | null;
-      amount: number;
-      currency: string | null;
-      account_id: string | null;
-      flow_type: string;
-    }>(() =>
-      supabase
-        .from("cash_flows")
-        .select("flow_date,category,amount,currency,account_id,flow_type")
-        .eq("flow_type", "income")
-        .limit(300)
-    ),
-    knownHoldings
-      ? Promise.resolve(
-          knownHoldings.map((h) => ({ ticker: h.ticker, name: h.name ?? null }))
-        )
-      : safeSelect<{ ticker: string; name: string | null }>(
-          () => supabase.from("holdings").select("ticker,name"),
-          { label: "holdings-names" }
-        ),
-  ]);
+  const [tradesAll, dividendsAll, cash, debtTxsAll, debtsLookup, holdingNames] =
+    await Promise.all([
+      safeSelect<{
+        trade_date: string;
+        ticker: string;
+        realized_pnl: number | null;
+        currency: string | null;
+        account_id: string;
+        quantity: number | null;
+        price: number | null;
+        trade_type: string;
+      }>(() =>
+        supabase
+          .from("trades")
+          .select(
+            "trade_date,ticker,realized_pnl,currency,account_id,quantity,price,trade_type"
+          )
+          .eq("trade_type", "sell")
+          .not("realized_pnl", "is", null)
+          .order("trade_date", { ascending: false })
+          .limit(500)
+      ),
+      safeSelect<{
+        pay_date: string;
+        ticker: string;
+        name: string | null;
+        amount: number;
+        currency: string | null;
+        account_id: string | null;
+      }>(() =>
+        supabase
+          .from("dividends")
+          .select("pay_date,ticker,name,amount,currency,account_id")
+          .order("pay_date", { ascending: false })
+          .limit(500)
+      ),
+      safeSelect<{
+        flow_date: string;
+        category: string | null;
+        amount: number;
+        currency: string | null;
+        account_id: string | null;
+        flow_type: string;
+      }>(() =>
+        supabase
+          .from("cash_flows")
+          .select("flow_date,category,amount,currency,account_id,flow_type")
+          .eq("flow_type", "income")
+          .order("flow_date", { ascending: false })
+          .limit(300)
+      ),
+      safeSelect<{
+        debt_id: string;
+        tx_date: string;
+        tx_type: string;
+        amount: number | null;
+        interest_portion: number | null;
+        memo: string | null;
+      }>(
+        () =>
+          supabase
+            .from("debt_transactions")
+            .select("debt_id,tx_date,tx_type,amount,interest_portion,memo")
+            .in("tx_type", ["interest", "payment"])
+            .order("tx_date", { ascending: false })
+            .limit(500),
+        { label: "realized-debt-interest" }
+      ),
+      safeSelect<{
+        id: string;
+        lender: string | null;
+        account_id: string | null;
+      }>(
+        () => supabase.from("debts").select("id,lender,account_id"),
+        { label: "realized-debts-lookup" }
+      ),
+      knownHoldings
+        ? Promise.resolve(
+            knownHoldings.map((h) => ({ ticker: h.ticker, name: h.name ?? null }))
+          )
+        : safeSelect<{ ticker: string; name: string | null }>(
+            () => supabase.from("holdings").select("ticker,name"),
+            { label: "holdings-names" }
+          ),
+    ]);
 
   const names = buildNameIndex([...holdingNames, ...dividendsAll]);
 
@@ -225,7 +252,8 @@ export async function loadRealizedRows(
   }
 
   for (const c of cash) {
-    if (!(c.category || "").includes("이자")) continue;
+    const cat = String(c.category || "");
+    if (!cat.includes("이자") && !cat.toLowerCase().includes("interest")) continue;
     if (accountIds && c.account_id && !accountIds.includes(c.account_id)) {
       continue;
     }
@@ -236,13 +264,40 @@ export async function loadRealizedRows(
       event_date: String(c.flow_date).slice(0, 10),
       pnl_kind: "interest_income",
       pnl_kind_ko: PNL_KIND_KO.interest_income,
-      asset_ref: c.category || "이자",
-      asset_name: c.category || "이자",
+      asset_ref: cat || "이자",
+      asset_name: cat || "이자",
       pnl: amount,
       currency: ccy,
       pnl_krw: toKrwAmount(amount, ccy, usdkrw),
       account_id: c.account_id,
       detail: "이자수입",
+    });
+  }
+
+  const debtLookupMap = new Map(debtsLookup.map((d) => [d.id, d]));
+  for (const dt of debtTxsAll) {
+    const intrRaw =
+      dt.tx_type === "interest"
+        ? Number(dt.interest_portion ?? dt.amount ?? 0)
+        : Number(dt.interest_portion ?? 0);
+    if (!(intrRaw > 0)) continue;
+    const debt = debtLookupMap.get(dt.debt_id);
+    const debtAcctId = debt?.account_id ? String(debt.account_id) : null;
+    if (accountIds && (!debtAcctId || !accountIds.includes(debtAcctId))) {
+      continue;
+    }
+    const lender = debt?.lender || "대출";
+    rows.push({
+      event_date: String(dt.tx_date).slice(0, 10),
+      pnl_kind: "interest_expense",
+      pnl_kind_ko: PNL_KIND_KO.interest_expense,
+      asset_ref: lender,
+      asset_name: lender,
+      pnl: -Math.abs(intrRaw),
+      currency: "KRW",
+      pnl_krw: -Math.abs(intrRaw),
+      account_id: debtAcctId,
+      detail: dt.memo || "대출 이자",
     });
   }
 
@@ -388,6 +443,7 @@ export async function loadTickerHistory(ticker: string, accountIds: string[] | n
   return {
     trades,
     dividends,
+    snapsRaw: snaps,
     valueTrend: [...valueSeries.entries()]
       .map(([date, value]) => ({ date, value }))
       .sort((a, b) => a.date.localeCompare(b.date)),
@@ -653,44 +709,46 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
 
 export async function loadTaxYear(year?: number) {
   const supabase = await createClient();
-  const y = year || new Date().getFullYear();
-  const rows = await safeSelect<{
-    tax_year: number;
-    taxable_gain: number | null;
-    estimated_tax: number | null;
-    cum_capital_gain?: number | null;
-    tax_threshold?: number | null;
-    dividend_tax?: number | null;
-  }>(() =>
-    supabase.from("v_tax_calculation").select("*").eq("tax_year", y)
-  );
-  if (rows.length) return { year: y, row: rows[0] };
+  const y = year || Number(todayKst().slice(0, 4));
+  const [{ data: authData }, rec] = await Promise.all([
+    supabase.auth.getUser(),
+    safeSelect<{
+      user_id: string;
+      tax_year: number;
+      cum_capital_gain: number | null;
+      tax_threshold: number | null;
+      dividend_tax: number | null;
+      updated_at?: string | null;
+    }>(() =>
+      supabase
+        .from("tax_records")
+        .select("user_id,tax_year,cum_capital_gain,tax_threshold,dividend_tax,updated_at")
+        .eq("tax_year", y)
+        .order("updated_at", { ascending: false })
+    ),
+  ]);
 
-  const rec = await safeSelect<{
-    tax_year: number;
-    cum_capital_gain: number | null;
-    tax_threshold: number | null;
-    dividend_tax: number | null;
-  }>(() =>
-    supabase.from("tax_records").select("*").eq("tax_year", y)
-  );
-  if (!rec.length) return { year: y, row: null };
-  const r = rec[0];
-  const gain = Math.max(
-    0,
-    Number(r.cum_capital_gain || 0) - Number(r.tax_threshold || 0)
-  );
-  return {
-    year: y,
-    row: {
-      tax_year: y,
-      taxable_gain: gain,
-      estimated_tax: gain * 0.22,
-      cum_capital_gain: r.cum_capital_gain,
-      tax_threshold: r.tax_threshold,
-      dividend_tax: r.dividend_tax,
-    },
-  };
+  if (rec.length) {
+    const uid = authData?.user?.id;
+    const r = (uid ? rec.find((row) => row.user_id === uid) : null) ?? rec[0];
+    const gain = Math.max(
+      0,
+      Number(r.cum_capital_gain || 0) - Number(r.tax_threshold ?? 2_500_000)
+    );
+    return {
+      year: y,
+      row: {
+        tax_year: y,
+        taxable_gain: gain,
+        estimated_tax: gain * 0.22,
+        cum_capital_gain: r.cum_capital_gain,
+        tax_threshold: r.tax_threshold,
+        dividend_tax: r.dividend_tax,
+      },
+    };
+  }
+
+  return { year: y, row: null };
 }
 
 export { dividendStats };

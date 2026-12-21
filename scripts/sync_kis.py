@@ -339,17 +339,37 @@ def paged_get(
     return rows, summary
 
 
-def ensure_account(c, user_id: str, currency: str, prod: str) -> str:
+def find_existing_account(c, currency: str, prod: str) -> str | None:
     rows = (
         c.table("accounts")
-        .select("id,institution,account_type,currency,memo")
-        .eq("user_id", user_id)
+        .select("id,memo,ownership,created_at")
         .eq("institution", INSTITUTION)
         .eq("currency", currency)
+        .order("created_at")
         .execute()
         .data
         or []
     )
+    rows.sort(key=lambda r: 0 if r.get("ownership") == "mine" else 1)
+    for row in rows:
+        if memo_product_code(row.get("memo")) == prod:
+            return row["id"]
+    return None
+
+
+def ensure_account(c, user_id: str, currency: str, prod: str) -> str:
+    # Match existing household KIS accounts regardless of which spouse triggered sync.
+    rows = (
+        c.table("accounts")
+        .select("id,institution,account_type,currency,memo,ownership,created_at")
+        .eq("institution", INSTITUTION)
+        .eq("currency", currency)
+        .order("created_at")
+        .execute()
+        .data
+        or []
+    )
+    rows.sort(key=lambda r: 0 if r.get("ownership") == "mine" else 1)
     for row in rows:
         if memo_product_code(row.get("memo")) == prod:
             return row["id"]
@@ -420,6 +440,7 @@ def upsert_holdings(c, account_id: str, rows: list[dict]) -> None:
                         "ticker": h["ticker"],
                         "price": h["last_price"],
                         "currency": h["currency"],
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
                     },
                     on_conflict="ticker",
                 ).execute()
@@ -1079,9 +1100,11 @@ def run_sync(*, user_id: str | None = None, require_creds: bool = True) -> dict:
         div_ccy = {m["currency"] for m in prod_divs}
         for ccy in ("KRW", "USD"):
             rows = by_ccy.get(ccy) or []
-            if not rows and cash_by[ccy] <= 0 and ccy not in trade_ccy and ccy not in div_ccy:
+            has_activity = bool(rows) or cash_by[ccy] > 0 or ccy in trade_ccy or ccy in div_ccy
+            existing_id = None if has_activity else find_existing_account(c, ccy, prod)
+            if not has_activity and not existing_id:
                 continue
-            aid = ensure_account(c, uid, ccy, prod)
+            aid = existing_id or ensure_account(c, uid, ccy, prod)
             account_ids[f"{prod}:{ccy}"] = aid
             upsert_holdings(c, aid, rows)
             set_cash(c, aid, cash_by[ccy])

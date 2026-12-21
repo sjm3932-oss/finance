@@ -51,12 +51,14 @@ function num(v: FormDataEntryValue | null): number {
 function revalidateRecord() {
   revalidatePath("/");
   revalidatePath("/holdings");
+  revalidatePath("/holdings/[ticker]", "page");
   revalidatePath("/record");
   revalidatePath("/pnl");
   revalidatePath("/more/net-worth");
   revalidatePath("/more/other-assets");
   revalidatePath("/more/debts");
   revalidatePath("/more/deposits");
+  revalidatePath("/more/tax");
   revalidatePath("/calendar");
 }
 
@@ -550,10 +552,12 @@ export async function createTrade(formData: FormData): Promise<ActionResult> {
     const name = str(formData.get("name")) || null;
 
     if (!account_id) return fail("계좌를 선택하세요.");
+    if (!["buy", "sell"].includes(trade_type)) return fail("매매 구분을 확인하세요.");
     if (!ticker) return fail("티커를 입력하세요.");
     if (!trade_date) return fail("일자를 입력하세요.");
     if (!Number.isFinite(quantity) || quantity <= 0) return fail("수량을 확인하세요.");
     if (!Number.isFinite(price) || price < 0) return fail("단가를 확인하세요.");
+    if (Number.isFinite(fee) && fee < 0) return fail("수수료를 확인하세요.");
 
     const { error } = await supabase.from("trades").insert({
       account_id,
@@ -575,7 +579,7 @@ export async function createTrade(formData: FormData): Promise<ActionResult> {
         .update({ name })
         .eq("account_id", account_id)
         .eq("ticker", ticker)
-        .eq("name", ticker);
+        .or(`name.is.null,name.eq.${ticker}`);
     }
     revalidateRecord();
     return ok("매매를 기록했습니다. 보유가 반영됩니다.");

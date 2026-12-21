@@ -181,7 +181,7 @@ function lastFinite(arr: Array<number | null | undefined>): number | null {
 
 function yahooSymbolForHolding(ticker: string): string {
   const t = String(ticker || "").trim().toUpperCase();
-  if (/^\d{6}$/.test(t)) return `${t}.KS`;
+  if (/^\d[0-9A-Z]{5}$/.test(t)) return `${t}.KS`;
   return t;
 }
 
@@ -474,7 +474,7 @@ async function persistMacros(
   const byKey = Object.fromEntries(
     macros.filter((m) => m.value != null).map((m) => [m.key, m.value])
   );
-  const today = now.slice(0, 10);
+  const today = todayKst();
   await admin.from("market_index_snapshots").upsert({
     snapshot_date: today,
     usdkrw: byKey.USDKRW ?? null,
@@ -849,14 +849,20 @@ async function buildContext(
     usdkrwLive ??
     (priceMap.get("USDKRW") as { price?: number } | undefined)?.price;
 
+  const acctMapForEval = new Map(
+    (accountRows as Array<Record<string, unknown>>).map((a) => [String(a.id), a])
+  );
   const enriched = (holdings.data || []).map((h: Record<string, unknown>) => {
+    const acct = acctMapForEval.get(String(h.account_id || ""));
     const mp = priceMap.get(String(h.ticker)) as
       | { price?: number; currency?: string }
       | undefined;
     const qty = Number(h.quantity || 0);
     const avg = Number(h.avg_price || 0);
-    const px = mp?.price != null ? Number(mp.price) : null;
-    const ccy = String(h.currency || mp?.currency || "KRW").toUpperCase();
+    const px = mp?.price != null ? Number(mp.price) : avg > 0 ? avg : null;
+    const ccy = String(
+      h.currency || mp?.currency || acct?.currency || "KRW"
+    ).toUpperCase();
     const mv = px != null ? px * qty : null;
     const mvKrw =
       mv == null
@@ -867,6 +873,7 @@ async function buildContext(
             : null
           : mv;
     return {
+      account_type: String(acct?.account_type || "brokerage"),
       ticker: h.ticker,
       name: h.name,
       quantity: qty,
@@ -896,8 +903,10 @@ async function buildContext(
       deposit_kind: "time",
     })),
   ];
+  // Prefer raw tax_records (contains cum_capital_gain, tax_threshold, dividend_tax)
+  // so buildTaxPlain never double-subtracts the basic deduction from v_tax_calculation.taxable_gain.
   const taxRows = (
-    (taxView.data || []).length ? taxView.data : taxRecords.data || []
+    (taxRecords.data || []).length ? taxRecords.data : taxView.data || []
   ) as Array<Record<string, unknown>>;
 
   const loan_helpers = buildLoanHelpers(debtRows);
@@ -905,18 +914,25 @@ async function buildContext(
   const other_assets_plain = buildOtherAssetsPlain(otherRows);
   const deposits_plain = buildDepositsPlain(depositRows);
 
-  const invest = enriched.reduce((s, h) => s + (h.market_value_krw || 0), 0);
-  const cash = (accountRows as Array<Record<string, unknown>>).reduce(
-    (s, a) => {
-      const bal = Number(a.cash_balance || 0);
-      const ccy = String(a.currency || "KRW").toUpperCase();
-      if (ccy === "USD") {
-        return s + (usdkrw != null ? bal * Number(usdkrw) : 0);
-      }
-      return s + bal;
-    },
-    0
-  );
+  const invest = enriched
+    .filter((h) => h.account_type !== "bank" && h.account_type !== "loan")
+    .reduce((s, h) => s + (h.market_value_krw || 0), 0);
+  const bankHoldingsKrw = enriched
+    .filter((h) => h.account_type === "bank")
+    .reduce((s, h) => s + (h.market_value_krw || 0), 0);
+  const cash =
+    bankHoldingsKrw +
+    (accountRows as Array<Record<string, unknown>>).reduce(
+      (s, a) => {
+        const bal = Number(a.cash_balance || 0);
+        const ccy = String(a.currency || "KRW").toUpperCase();
+        if (ccy === "USD") {
+          return s + (usdkrw != null ? bal * Number(usdkrw) : 0);
+        }
+        return s + bal;
+      },
+      0
+    );
   const otherSum = otherRows.reduce((s, r) => s + Number(r.value_krw || 0), 0);
   const depositsSum = depositRows.reduce((s, r) => s + depositBalance(r), 0);
   const debtSum = debtRows.reduce((s, d) => s + Number(d.principal || 0), 0);
@@ -1006,6 +1022,7 @@ async function buildContext(
         start_date: d.start_date,
         maturity_date: d.maturity_date,
         balance_as_of: d.balance_as_of,
+        payment_day: d.payment_day,
         ownership: d.ownership,
         memo: d.memo,
       })
@@ -1298,6 +1315,9 @@ function stageProposedRecords(
         normalizeDateStr(item.balance_as_of) ||
         normalizeDateStr(existing?.balance_as_of) ||
         (monthlyKind && current_value > 0 ? rc.todayKst : "");
+      const payment_day = monthlyKind
+        ? (cleanNum(item.payment_day) ?? cleanNum(existing?.payment_day))
+        : null;
       const memo =
         item.memo !== undefined ? cleanStr(item.memo) : cleanStr(existing?.memo);
 
@@ -1331,6 +1351,9 @@ function stageProposedRecords(
         start_date,
         maturity_date,
         balance_as_of,
+        ...(payment_day !== null && payment_day >= 1 && payment_day <= 31
+          ? { payment_day: String(Math.trunc(payment_day)) }
+          : {}),
         ownership,
         memo,
       };

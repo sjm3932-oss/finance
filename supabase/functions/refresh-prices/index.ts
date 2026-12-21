@@ -9,20 +9,30 @@ import {
   serviceClient,
 } from "../_shared/gemini.ts";
 
-const PRIVATE = new Set(["SPACEX", "PRIVATE"]);
+const PRIVATE = new Set(["SPACEX", "PRIVATE", "ISA-FUND"]);
 const UA = { "User-Agent": "Bujattung/1.0" };
+const KRX_CODE_RE = /^\d[0-9A-Z]{5}$/;
+
+function todayKst(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
 function normalizeTicker(raw: unknown): string {
   let t = String(raw || "").trim().toUpperCase();
   if (t.endsWith(".KS") || t.endsWith(".KQ")) {
     const base = t.slice(0, -3);
-    if (/^\d{6}$/.test(base)) return base;
+    if (KRX_CODE_RE.test(base)) return base;
   }
   return t;
 }
 
 function isKoreanTicker(ticker: string): boolean {
-  return /^\d{6}$/.test(normalizeTicker(ticker));
+  return KRX_CODE_RE.test(normalizeTicker(ticker));
 }
 
 function parseKrNumber(raw: unknown): number | null {
@@ -36,7 +46,7 @@ function parseKrNumber(raw: unknown): number | null {
 
 async function naverPrice(ticker: string) {
   const code = normalizeTicker(ticker);
-  if (!/^\d{6}$/.test(code)) throw new Error(`Not a Korean ticker: ${ticker}`);
+  if (!KRX_CODE_RE.test(code)) throw new Error(`Not a Korean ticker: ${ticker}`);
   const res = await fetch(
     `https://m.stock.naver.com/api/stock/${encodeURIComponent(code)}/basic`,
     { headers: UA },
@@ -243,12 +253,13 @@ Deno.serve(async (req) => {
       const { error: macroErr } = await supabase.from("market_prices").upsert(macroRows);
       if (macroErr) errors.push(`macro upsert: ${macroErr.message}`);
     }
-    const today = new Date().toISOString().slice(0, 10);
-    await supabase.from("market_index_snapshots").upsert({
+    const today = todayKst();
+    const { error: idxSnapErr } = await supabase.from("market_index_snapshots").upsert({
       snapshot_date: today,
       usdkrw: fx,
       ...indices,
     });
+    if (idxSnapErr) errors.push(`index snapshot: ${idxSnapErr.message}`);
     const { data: snapshot, error: snapErr } = await supabase.rpc(
       "compute_daily_snapshot",
     );

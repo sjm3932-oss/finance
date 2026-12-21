@@ -6,8 +6,27 @@ import { createClient } from "@/lib/supabase/client";
 import { invokeEdge } from "@/lib/edge";
 import { Field, inputClass, Panel } from "@/components/record/FormUI";
 import { IconUpload, StatusBanner, filterChipClass } from "@/components/ui";
+import { accountDisplayName, OWNERSHIP_KO } from "@/lib/portfolio";
 
-type Account = { id: string; institution: string | null };
+type Account = {
+  id: string;
+  institution: string | null;
+  currency?: string | null;
+  memo?: string | null;
+  ownership?: string | null;
+};
+
+function safeImageExt(name: string, mime: string): string {
+  const m = /\.([a-zA-Z0-9]{2,5})$/.exec(name.trim());
+  if (m) {
+    const ext = m[1].toLowerCase();
+    if (["png", "jpg", "jpeg", "webp", "gif", "heic"].includes(ext)) return ext;
+  }
+  if (mime.includes("jpeg") || mime.includes("jpg")) return "jpg";
+  if (mime.includes("webp")) return "webp";
+  if (mime.includes("gif")) return "gif";
+  return "png";
+}
 
 const DOC_TYPES = [
   { id: "auto", label: "자동 판별" },
@@ -60,9 +79,9 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
           .toISOString()
           .replace(/[-:]/g, "")
           .replace(/\.\d+Z$/, "Z");
-        const safe = chosen.name.replace(/\//g, "_");
-        const path = `${user.id}/${stamp}_${crypto.randomUUID().replace(/-/g, "")}_${safe}`;
         const mime = chosen.type || "image/png";
+        const ext = safeImageExt(chosen.name, mime);
+        const path = `${user.id}/${stamp}_${crypto.randomUUID().replace(/-/g, "")}.${ext}`;
 
         const { error: upErr } = await supabase.storage
           .from("ocr-screenshots")
@@ -182,11 +201,21 @@ export function OcrUploadForm({ accounts }: { accounts: Account[] }) {
             disabled={pending}
           >
             <option value="">선택 안 함</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.institution || a.id}
-              </option>
-            ))}
+            {accounts.map((a) => {
+              const title = accountDisplayName({
+                institution: a.institution,
+                memo: a.memo ?? null,
+                currency: a.currency ?? null,
+              });
+              const own = a.ownership ? OWNERSHIP_KO[a.ownership] : null;
+              const ccy = a.currency ? a.currency.toUpperCase() : null;
+              const meta = [own, ccy].filter(Boolean).join(" · ");
+              return (
+                <option key={a.id} value={a.id}>
+                  {meta ? `${title} (${meta})` : title}
+                </option>
+              );
+            })}
           </select>
         </Field>
 

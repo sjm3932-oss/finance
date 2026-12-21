@@ -118,16 +118,18 @@ def issue_token(client_id: str, client_secret: str) -> str:
 
 def ensure_account(c, user_id: str, currency: str) -> str:
     inst, account_type, ccy = local_account_key(currency)
+    # Match existing household Toss accounts regardless of which spouse triggered sync.
     rows = (
         c.table("accounts")
-        .select("id,institution,account_type,currency")
-        .eq("user_id", user_id)
+        .select("id,institution,account_type,currency,ownership,created_at")
         .eq("institution", inst)
         .eq("currency", ccy)
+        .order("created_at")
         .execute()
         .data
         or []
     )
+    rows.sort(key=lambda r: 0 if r.get("ownership") == "mine" else 1)
     if rows:
         return rows[0]["id"]
     payload = {
@@ -182,6 +184,7 @@ def upsert_holdings(c, account_id: str, rows: list[dict]) -> None:
                         "ticker": h["ticker"],
                         "price": h["last_price"],
                         "currency": h["currency"],
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
                     },
                     on_conflict="ticker",
                 ).execute()

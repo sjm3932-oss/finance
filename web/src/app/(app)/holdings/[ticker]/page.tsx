@@ -51,11 +51,17 @@ export default async function HoldingDetailPage({
   ]);
 
   const { byTicker, accounts, live } = snap;
-  const accountIds = accountIdsForInstitution(
-    accounts,
+  const own =
+    sp.own && ["joint", "mine", "spouse"].includes(sp.own) ? sp.own : null;
+  const scopedAccounts = own
+    ? accounts.filter((a) => (a.ownership || "joint") === own)
+    : accounts;
+  const instIds = accountIdsForInstitution(
+    scopedAccounts,
     sp.inst && sp.inst !== "전체" ? sp.inst : null,
     sp.sub && sp.sub !== "전체" ? sp.sub : null
   );
+  const accountIds = instIds ?? (own ? scopedAccounts.map((a) => a.id) : null);
   const agg = byTicker.find((t) => t.ticker === ticker);
   const rows = live.filter((r) => r.ticker === ticker);
 
@@ -67,7 +73,19 @@ export default async function HoldingDetailPage({
         (d) => d.account_id && accountIds.includes(d.account_id)
       )
     : histAll.dividends;
-  const histValueTrend = histAll.valueTrend;
+  const histValueTrend = accountIds
+    ? (() => {
+        const map = new Map<string, number>();
+        for (const s of histAll.snapsRaw || []) {
+          if (!accountIds.includes(s.account_id)) continue;
+          const d = String(s.snapshot_date).slice(0, 10);
+          map.set(d, (map.get(d) || 0) + Number(s.market_value_krw || 0));
+        }
+        return [...map.entries()]
+          .map(([date, value]) => ({ date, value }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+      })()
+    : histAll.valueTrend;
 
   const snaps = histValueTrend.map((p) => ({
     snapshot_date: p.date,

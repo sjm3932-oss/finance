@@ -966,17 +966,46 @@ async function fetchOverseasDividends(ctx: KisCtx, cano: string, prod: string, s
   return mapped;
 }
 
-async function ensureAccount(admin: SupabaseClient, userId: string, currency: string, prod: string): Promise<string> {
+async function findExistingAccount(
+  admin: SupabaseClient,
+  currency: string,
+  prod: string
+): Promise<string | null> {
   const { data: rows } = await admin
     .from("accounts")
-    .select("id,memo")
-    .eq("user_id", userId)
+    .select("id,memo,ownership,created_at")
     .eq("institution", INSTITUTION)
-    .eq("currency", currency);
-  for (const row of rows || []) {
+    .eq("currency", currency)
+    .order("created_at", { ascending: true });
+  const ordered = (rows || []).slice().sort((a, b) => {
+    const am = a.ownership === "mine" ? 0 : 1;
+    const bm = b.ownership === "mine" ? 0 : 1;
+    return am - bm;
+  });
+  for (const row of ordered) {
     if (memoProductCode(row.memo) === prod) return row.id as string;
   }
-  const leftover = (rows || []).find((row) => memoProductCode(row.memo) == null);
+  return null;
+}
+
+async function ensureAccount(admin: SupabaseClient, userId: string, currency: string, prod: string): Promise<string> {
+  // KIS settings are household-level (id=1); match existing household accounts
+  // regardless of which spouse triggered the sync so we never create duplicates.
+  const { data: rows } = await admin
+    .from("accounts")
+    .select("id,memo,ownership,created_at")
+    .eq("institution", INSTITUTION)
+    .eq("currency", currency)
+    .order("created_at", { ascending: true });
+  const ordered = (rows || []).slice().sort((a, b) => {
+    const am = a.ownership === "mine" ? 0 : 1;
+    const bm = b.ownership === "mine" ? 0 : 1;
+    return am - bm;
+  });
+  for (const row of ordered) {
+    if (memoProductCode(row.memo) === prod) return row.id as string;
+  }
+  const leftover = ordered.find((row) => memoProductCode(row.memo) == null);
   if (leftover?.id) {
     await setProductAccountMemo(admin, leftover.id as string, prod);
     return leftover.id as string;
@@ -1036,7 +1065,12 @@ async function upsertHoldings(admin: SupabaseClient, accountId: string, rows: Ho
     );
     if (h.last_price) {
       await admin.from("market_prices").upsert(
-        { ticker: h.ticker, price: h.last_price, currency: h.currency },
+        {
+          ticker: h.ticker,
+          price: h.last_price,
+          currency: h.currency,
+          updated_at: new Date().toISOString(),
+        },
         { onConflict: "ticker" }
       );
     }
@@ -1287,8 +1321,11 @@ export async function runKisSync(
     const divCcy = new Set(prodDivs.map((m) => m.currency));
     for (const ccy of ["KRW", "USD"] as const) {
       const rows = byCcy[ccy] || [];
-      if (!rows.length && cashBy[ccy] <= 0 && !tradeCcy.has(ccy) && !divCcy.has(ccy)) continue;
-      const aid = await ensureAccount(admin, opts.userId, ccy, prod);
+      const hasActivity =
+        rows.length > 0 || cashBy[ccy] > 0 || tradeCcy.has(ccy) || divCcy.has(ccy);
+      const existingId = hasActivity ? null : await findExistingAccount(admin, ccy, prod);
+      if (!hasActivity && !existingId) continue;
+      const aid = existingId ?? (await ensureAccount(admin, opts.userId, ccy, prod));
       accountIds[`${prod}:${ccy}`] = aid;
       await upsertHoldings(admin, aid, rows);
       await admin.from("accounts").update({ cash_balance: cashBy[ccy] }).eq("id", aid);

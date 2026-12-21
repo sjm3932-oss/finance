@@ -248,11 +248,14 @@ export function installmentProgress(
   const remainingInterest = Math.round(
     (monthly * (rate / 12) * (remaining * Math.max(remaining - 1, 0))) / 2
   );
+  const seedRemainingInterest = useSeed
+    ? Math.round((seed + monthly * extraPayments) * (rate / 12) * remaining)
+    : 0;
   const maturityValue = useSeed
-    ? value + monthly * remaining + remainingInterest
+    ? value + monthly * remaining + remainingInterest + seedRemainingInterest
     : monthly * n + formulaMaturityInterest;
   const maturityInterest = useSeed
-    ? remainingInterest
+    ? interest + remainingInterest + seedRemainingInterest
     : formulaMaturityInterest;
 
   return {
@@ -262,7 +265,7 @@ export function installmentProgress(
     principal: useSeed ? seed + monthly * extraPayments : principal,
     interest,
     value,
-    maturityPrincipal: useSeed ? seed + monthly * remaining : monthly * n,
+    maturityPrincipal: useSeed ? seed + monthly * (extraPayments + remaining) : monthly * n,
     maturityInterest,
     maturityValue,
     seeded: useSeed,
@@ -767,21 +770,19 @@ export function monthlySummaryStats(args: {
 export function debtsDueSoon(
   debts: DebtRow[],
   withinDays = 45,
-  now = new Date()
+  asOf = todayKst()
 ): Array<DebtRow & { days: number; due: string }> {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const end = new Date(today);
-  end.setDate(end.getDate() + withinDays);
+  const today = typeof asOf === "string" ? asOf : todayKst();
+  const [y, m, d] = today.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + withinDays));
+  const end = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
   const out: Array<DebtRow & { days: number; due: string }> = [];
-  for (const d of debts) {
-    if (!d.due_date) continue;
-    const due = new Date(String(d.due_date).slice(0, 10) + "T00:00:00");
-    if (Number.isNaN(due.getTime())) continue;
+  for (const debt of debts) {
+    if (!debt.due_date) continue;
+    const due = String(debt.due_date).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) continue;
     if (due >= today && due <= end) {
-      const days = Math.round(
-        (due.getTime() - today.getTime()) / (24 * 60 * 60 * 1000)
-      );
-      out.push({ ...d, days, due: String(d.due_date).slice(0, 10) });
+      out.push({ ...debt, days: calendarDaysBetween(today, due), due });
     }
   }
   return out.sort((a, b) => a.due.localeCompare(b.due));

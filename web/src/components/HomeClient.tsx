@@ -331,7 +331,10 @@ export function HomeClient({
         </Card>
       ) : null}
 
-      <MonthlySummaryCard monthly={computed.monthly} />
+      <MonthlySummaryCard
+        monthly={computed.monthly}
+        showNetWorthChange={isHouseholdView}
+      />
 
       <section className="space-y-2.5">
         <SectionHeader

@@ -131,7 +131,7 @@ export async function loadPortfolioSnapshot(
         supabase
           .from("debts")
           .select(
-            "id,lender,principal,original_principal,due_date,ownership,interest_rate,debt_kind,repayment_method,rate_type,payment_day,monthly_payment,start_date,account_number,memo"
+            "id,lender,principal,original_principal,due_date,ownership,account_id,interest_rate,debt_kind,repayment_method,rate_type,payment_day,monthly_payment,start_date,account_number,memo"
           ),
       { optional: true, label: "debts" }
     ),
@@ -158,7 +158,7 @@ export async function loadPortfolioSnapshot(
             supabase
               .from("daily_snapshots")
               .select(
-                "snapshot_date,net_assets,total_investment,total_debt,total_cash,total_other"
+                "snapshot_date,net_assets,total_investment,total_debt,total_cash,total_other,total_deposits"
               )
               .order("snapshot_date", { ascending: false })
               .limit(400),
@@ -246,7 +246,7 @@ export async function loadPortfolioSnapshot(
       () =>
         supabase
           .from("debts")
-          .select("id,lender,principal,due_date,ownership,interest_rate,debt_kind"),
+          .select("id,lender,principal,due_date,ownership,account_id,interest_rate,debt_kind"),
       { optional: true, label: "debts-no-meta" }
     );
     if (!d2.failed) {
@@ -382,13 +382,32 @@ export async function loadPortfolioSnapshot(
     };
   });
 
-  const realizedMonthRows = realizedYtd.filter((r) => r.event_date >= monthIso);
+  const liveAll = buildLiveHoldings(holdings, accountRows, priceRows, usdkrw);
+  const accountIds = accountIdsForInstitution(accountRows, institution, sub);
+
+  const allowedRealizedIds = (() => {
+    if (accountIds) return new Set(accountIds);
+    if (ownership) {
+      return new Set(
+        accountRows
+          .filter((a) => (a.ownership || "joint") === ownership)
+          .map((a) => a.id)
+      );
+    }
+    return null;
+  })();
+
+  const realizedMonthRows = realizedYtd.filter((r) => {
+    if (r.event_date < monthIso) return false;
+    if (r.pnl_kind === "interest_expense") return false;
+    if (allowedRealizedIds) {
+      return !!r.account_id && allowedRealizedIds.has(r.account_id);
+    }
+    return true;
+  });
   const realizedMonth = realizedMonthRows.length
     ? realizedMonthRows.reduce((s, r) => s + r.pnl_krw, 0)
     : null;
-
-  const liveAll = buildLiveHoldings(holdings, accountRows, priceRows, usdkrw);
-  const accountIds = accountIdsForInstitution(accountRows, institution, sub);
 
   const totalDebt = filterDebtsForScope(debts, {
     ownership,

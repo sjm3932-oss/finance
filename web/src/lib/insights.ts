@@ -319,11 +319,18 @@ export function dividendStats(
   usdkrw: number | null,
   now = new Date()
 ) {
-  const y = now.getFullYear();
-  const m = now.getMonth() + 1;
+  const today = formatKstDate(now);
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
   const monthPrefix = `${y}-${String(m).padStart(2, "0")}`;
+  // Last 12 calendar months cutoff (inclusive of current month)
+  const cutoffTotal = y * 12 + (m - 1) - 11;
+  const cutoffYm = `${Math.floor(cutoffTotal / 12)}-${String((cutoffTotal % 12) + 1).padStart(2, "0")}`;
+
   let month = 0;
   let ytd = 0;
+  let last12mSum = 0;
+  let earliestYm: string | null = null;
   const byMonth = new Map<string, number>();
 
   for (const r of rows) {
@@ -333,15 +340,23 @@ export function dividendStats(
     byMonth.set(mo, (byMonth.get(mo) || 0) + krw);
     if (d.startsWith(monthPrefix)) month += krw;
     if (d.startsWith(String(y))) ytd += krw;
+    if (mo >= cutoffYm && mo <= monthPrefix) {
+      last12mSum += krw;
+      if (!earliestYm || mo < earliestYm) earliestYm = mo;
+    }
   }
 
   const months = [...byMonth.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-12);
-  const avg =
-    months.length > 0
-      ? months.reduce((s, [, v]) => s + v, 0) / months.length
-      : 0;
+
+  let spanMonths = 12;
+  if (earliestYm) {
+    const [ey, em] = earliestYm.split("-").map(Number);
+    const elapsed = (y - ey) * 12 + (m - em) + 1;
+    spanMonths = Math.max(1, Math.min(12, elapsed));
+  }
+  const avg = last12mSum > 0 ? last12mSum / spanMonths : 0;
 
   return {
     month_krw: month,

@@ -8,7 +8,7 @@ export default async function OcrPage() {
   const supabase = await createClient();
   const { data: accounts } = await supabase
     .from("accounts")
-    .select("id,institution")
+    .select("id,institution,currency,memo,ownership")
     .order("institution");
 
   return (

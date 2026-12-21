@@ -73,18 +73,62 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    const { data: portfolio } = await supabase.from("v_portfolio").select("*");
-    const { data: fx } = await supabase
-      .from("market_prices")
-      .select("price,updated_at")
-      .eq("ticker", "USDKRW")
-      .maybeSingle();
+    const [{ data: holdings }, { data: accounts }, { data: prices }] =
+      await Promise.all([
+        supabase
+          .from("holdings")
+          .select("account_id,ticker,name,quantity,avg_price,currency"),
+        supabase
+          .from("accounts")
+          .select("id,account_type,currency"),
+        supabase
+          .from("market_prices")
+          .select("ticker,price,currency,updated_at"),
+      ]);
 
-    const compactPortfolio = (portfolio ?? []).slice(0, 15).map((p: Record<string, unknown>) => ({
-      name: p.name ?? p.ticker,
-      val_krw: p.market_value_krw ?? p.market_value,
-      ret_pct: p.return_pct != null ? Math.round(Number(p.return_pct) * 10) / 10 : null,
-    }));
+    const priceMap = new Map(
+      (prices ?? []).map((p: Record<string, unknown>) => [String(p.ticker), p]),
+    );
+    const acctMap = new Map(
+      (accounts ?? []).map((a: Record<string, unknown>) => [String(a.id), a]),
+    );
+    const fx = priceMap.get("USDKRW") as
+      | { price?: number; updated_at?: string }
+      | undefined;
+    const usdkrw = fx?.price != null ? Number(fx.price) : null;
+
+    const compactPortfolio = (holdings ?? [])
+      .map((h: Record<string, unknown>) => {
+        const acct = acctMap.get(String(h.account_id)) as
+          | { account_type?: string; currency?: string }
+          | undefined;
+        if (acct?.account_type === "loan") return null;
+        const ticker = String(h.ticker ?? "");
+        const mp = priceMap.get(ticker) as
+          | { price?: number; currency?: string }
+          | undefined;
+        const qty = Number(h.quantity ?? 0);
+        const avg = Number(h.avg_price ?? 0);
+        const px = mp?.price != null ? Number(mp.price) : avg > 0 ? avg : null;
+        const ccy = String(
+          h.currency ?? mp?.currency ?? acct?.currency ?? "KRW",
+        ).toUpperCase();
+        const mv = px != null ? px * qty : 0;
+        const valKrw =
+          ccy === "USD" ? (usdkrw != null ? mv * usdkrw : 0) : mv;
+        const retPct =
+          px != null && avg > 0
+            ? Math.round(((px - avg) / avg) * 1000) / 10
+            : null;
+        return {
+          name: h.name ?? ticker,
+          val_krw: Math.round(valKrw),
+          ret_pct: retPct,
+        };
+      })
+      .filter((p): p is { name: unknown; val_krw: number; ret_pct: number | null } => p !== null)
+      .sort((a, b) => b.val_krw - a.val_krw)
+      .slice(0, 15);
 
     const prompt = `당신은 부부 공동자산 비서입니다. 아래 JSON을 바탕으로 한국어로 아침 브리핑을 작성하세요.
 3~6문장, 핵심만. 순자산/투자자산/부채, 두드러진 종목 등락, 오늘 체크할 액션 1개를 포함하세요.

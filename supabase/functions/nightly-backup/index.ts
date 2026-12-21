@@ -32,7 +32,8 @@ const TABLES = [
   "other_assets",
   "deposits",
   "allocation_targets",
-  "watchlist",
+  "calendar_schedules",
+  "wealth_alert_events",
 ];
 
 Deno.serve(async (req) => {
@@ -50,11 +51,26 @@ Deno.serve(async (req) => {
 
     for (const table of TABLES) {
       if (EXCLUDED_SECRET_TABLES.has(table)) continue;
-      const { data, error } = await supabase.from(table).select("*");
-      if (error) {
-        (dump.tables as Record<string, unknown>)[table] = { error: error.message };
+      const allRows: unknown[] = [];
+      let pageErr: string | null = null;
+      const pageSize = 1000;
+      for (let from = 0; from < 50_000; from += pageSize) {
+        const { data, error } = await supabase
+          .from(table)
+          .select("*")
+          .range(from, from + pageSize - 1);
+        if (error) {
+          pageErr = error.message;
+          break;
+        }
+        const batch = data ?? [];
+        allRows.push(...batch);
+        if (batch.length < pageSize) break;
+      }
+      if (pageErr) {
+        (dump.tables as Record<string, unknown>)[table] = { error: pageErr };
       } else {
-        (dump.tables as Record<string, unknown>)[table] = data;
+        (dump.tables as Record<string, unknown>)[table] = allRows;
       }
     }
 

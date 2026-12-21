@@ -58,7 +58,7 @@ export default async function RecordPage({
     ),
     tab === "debt" ? loadDebtsFull() : Promise.resolve([]),
   ]);
-  const { accounts, otherAssets, deposits } = snap;
+  const { accounts, otherAssets, depositsAll } = snap;
 
   return (
     <div className="space-y-4">
@@ -81,7 +81,7 @@ export default async function RecordPage({
       {tab === "toss" ? <TossSyncPanel /> : null}
       {tab === "hankook" ? <HankookSyncPanel /> : null}
       {tab === "wealth" ? <WealthForms otherAssets={otherAssets} /> : null}
-      {tab === "deposit" ? <DepositForms deposits={deposits} /> : null}
+      {tab === "deposit" ? <DepositForms deposits={depositsAll} /> : null}
       {tab === "flows" ? <FlowForms accounts={accounts} /> : null}
       {tab === "debt" ? <DebtForms debts={debts} accounts={accounts} /> : null}
       {tab === "account" ? <AccountForms accounts={accounts} /> : null}

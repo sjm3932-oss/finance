@@ -45,8 +45,41 @@ export function NetWorthTrend({
         <h2 className="text-[15px] font-extrabold tracking-tight text-ink">
           {title}
         </h2>
+        {snaps.length >= 2 ? (
+          <div className="mt-3 flex gap-1">
+            {[3, 6, 12, 36].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMonths(m);
+                  setActiveIdx(null);
+                }}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
+                  months === m
+                )}`}
+              >
+                {m}M
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMonths(null);
+                setActiveIdx(null);
+              }}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition press-card ${filterChipClass(
+                months === null
+              )}`}
+            >
+              전체
+            </button>
+          </div>
+        ) : null}
         <p className="mt-2 text-sm text-muted">
-          스냅샷이 쌓이면 추이가 표시됩니다.
+          {snaps.length >= 2
+            ? "선택한 기간의 스냅샷이 부족합니다. 다른 기간을 선택해 보세요."
+            : "스냅샷이 쌓이면 추이가 표시됩니다."}
         </p>
       </Card>
     );

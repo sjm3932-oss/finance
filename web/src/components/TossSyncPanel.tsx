@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { invokeEdge } from "@/lib/edge";
 import { Badge, Card, StatusBanner } from "@/components/ui";
@@ -26,19 +26,31 @@ export function TossSyncPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [workerIp, setWorkerIp] = useState<string | null>(null);
   const [workerOnline, setWorkerOnline] = useState(false);
+  const pollTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     invokeEdge<{
       worker_ip?: string | null;
       worker_online?: boolean;
     }>("toss-sync", { probe: true })
       .then((res) => {
+        if (!mountedRef.current) return;
         setWorkerIp(res.worker_ip ?? null);
         setWorkerOnline(!!res.worker_online);
       })
       .catch(() => {
+        if (!mountedRef.current) return;
         setWorkerOnline(false);
       });
+    return () => {
+      mountedRef.current = false;
+      if (pollTimerRef.current !== null) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
   }, []);
 
   function showJobResult(job: Job): boolean {
@@ -65,26 +77,49 @@ export function TossSyncPanel() {
   }
 
   function pollJob(jobId: string) {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
     let n = 0;
+    let consecutiveErrors = 0;
     const tick = async () => {
+      if (!mountedRef.current) return;
       n += 1;
-      const res = await invokeEdge<{ job?: Job }>("toss-sync", { job_id: jobId });
-      const job = res.job;
-      if (!job) return;
-      if (showJobResult(job)) return;
-      if (n > 40) {
-        setMsg(null);
-        setErr(
-          "클라우드 워커가 작업을 가져가지 않았습니다. 고정 IP VM에서 toss-sync-worker 가 켜져 있는지 확인하세요."
+      try {
+        const res = await invokeEdge<{ job?: Job }>("toss-sync", { job_id: jobId });
+        if (!mountedRef.current) return;
+        consecutiveErrors = 0;
+        const job = res.job;
+        if (!job) return;
+        if (showJobResult(job)) return;
+        if (n > 40) {
+          setMsg(null);
+          setErr(
+            "클라우드 워커가 작업을 가져가지 않았습니다. 고정 IP VM에서 toss-sync-worker 가 켜져 있는지 확인하세요."
+          );
+          return;
+        }
+        setMsg(
+          job.status === "running"
+            ? "클라우드 워커가 토스 잔고·체결을 가져오는 중…"
+            : "클라우드 워커 대기 중…"
         );
-        return;
+        pollTimerRef.current = window.setTimeout(() => void tick(), 2000);
+      } catch (e) {
+        if (!mountedRef.current) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 3 || n > 40) {
+          setMsg(null);
+          setErr(
+            e instanceof Error
+              ? `동기화 상태 확인 실패: ${e.message}`
+              : "동기화 상태 확인에 실패했습니다."
+          );
+          return;
+        }
+        pollTimerRef.current = window.setTimeout(() => void tick(), 2500);
       }
-      setMsg(
-        job.status === "running"
-          ? "클라우드 워커가 토스 잔고·체결을 가져오는 중…"
-          : "클라우드 워커 대기 중…"
-      );
-      window.setTimeout(() => void tick(), 2000);
     };
     void tick();
   }
