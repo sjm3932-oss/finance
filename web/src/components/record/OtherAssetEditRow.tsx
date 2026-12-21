@@ -133,8 +133,9 @@ export function OtherAssetEditRow({ asset }: { asset: EditableOtherAsset }) {
                 <input
                   name="cost_krw"
                   type="number"
+                  inputMode="numeric"
                   min={0}
-                  step={100000}
+                  step={1}
                   defaultValue={
                     asset.cost_krw != null && Number(asset.cost_krw) > 0
                       ? Number(asset.cost_krw)
@@ -148,8 +149,9 @@ export function OtherAssetEditRow({ asset }: { asset: EditableOtherAsset }) {
                 <input
                   name="value_krw"
                   type="number"
+                  inputMode="numeric"
                   min={0}
-                  step={100000}
+                  step={1}
                   defaultValue={Number(asset.value_krw || 0)}
                   className={inputClass}
                 />

@@ -88,8 +88,9 @@ export function TaxForms({
             <input
               name="cum_capital_gain"
               type="number"
+              inputMode="numeric"
               min={0}
-              step={10000}
+              step={1}
               defaultValue={cum}
               required
               className={inputClass}
@@ -99,8 +100,9 @@ export function TaxForms({
             <input
               name="tax_threshold"
               type="number"
+              inputMode="numeric"
               min={0}
-              step={10000}
+              step={1}
               defaultValue={threshold}
               required
               className={inputClass}
@@ -110,8 +112,9 @@ export function TaxForms({
             <input
               name="dividend_tax"
               type="number"
+              inputMode="numeric"
               min={0}
-              step={1000}
+              step={1}
               defaultValue={divTax}
               required
               className={inputClass}

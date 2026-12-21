@@ -77,8 +77,9 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
               <input
                 name="monthly_amount"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={10000}
+                step={1}
                 className={inputClass}
                 value={monthly}
                 onChange={(e) => setMonthly(e.target.value)}
@@ -110,8 +111,9 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
               <input
                 name="current_value"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={10000}
+                step={1}
                 required={monthly === "0"}
                 className={inputClass}
                 value={current}
@@ -141,8 +143,9 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
               <input
                 name="principal"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={100000}
+                step={1}
                 required
                 className={inputClass}
                 defaultValue={Number(deposit?.principal || 0) || undefined}
@@ -152,8 +155,9 @@ export function DepositKindFields({ deposit }: { deposit?: DepositRow }) {
               <input
                 name="current_value"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={100000}
+                step={1}
                 className={inputClass}
                 defaultValue={
                   Number(deposit?.current_value || deposit?.principal || 0) ||

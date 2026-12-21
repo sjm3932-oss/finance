@@ -340,8 +340,9 @@ function QuickScheduleForm({
           <Field label="예상 금액 (원, 선택)">
             <input
               type="number"
+              inputMode="numeric"
               min={0}
-              step={10000}
+              step={1}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="비우면 체크용 (0원)"
@@ -627,8 +628,9 @@ function EventCardRow({
               <span className="text-[10px] font-bold text-muted">원금 (원)</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={1000}
+                step={1}
                 value={principalStr}
                 onChange={(e) => setPrincipalStr(e.target.value)}
                 className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-semibold text-ink tabular-nums"
@@ -638,8 +640,9 @@ function EventCardRow({
               <span className="text-[10px] font-bold text-muted">이자 (원)</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={1000}
+                step={1}
                 value={interestStr}
                 onChange={(e) => setInterestStr(e.target.value)}
                 className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-semibold text-ink tabular-nums"

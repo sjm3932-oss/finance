@@ -41,8 +41,9 @@ export function WealthForms({ otherAssets }: { otherAssets: OtherAssetRow[] }) {
               <input
                 name="cost_krw"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={100000}
+                step={1}
                 className={inputClass}
                 placeholder="실제 산 가격"
               />
@@ -51,8 +52,9 @@ export function WealthForms({ otherAssets }: { otherAssets: OtherAssetRow[] }) {
               <input
                 name="value_krw"
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step={100000}
+                step={1}
                 defaultValue={0}
                 className={inputClass}
               />
