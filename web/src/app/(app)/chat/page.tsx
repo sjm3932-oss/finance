@@ -4,8 +4,16 @@ import { displayNameFromUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChatPage() {
-  const [user, supabase] = await Promise.all([getCurrentUser(), createClient()]);
+export default async function ChatPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const [sp, user, supabase] = await Promise.all([
+    searchParams,
+    getCurrentUser(),
+    createClient(),
+  ]);
   const speakerName = displayNameFromUser(user || {});
 
   const { data: logs } = await supabase
@@ -32,7 +40,11 @@ export default async function ChatPage() {
           {speakerName} 님 · 자산 질문 · 말로 바로 기록
         </p>
       </div>
-      <ChatClient initialTurns={initialTurns} speakerName={speakerName} />
+      <ChatClient
+        initialTurns={initialTurns}
+        speakerName={speakerName}
+        initialQuery={sp.q || ""}
+      />
     </div>
   );
 }

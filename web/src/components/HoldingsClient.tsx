@@ -2,10 +2,12 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { HoldingList } from "@/components/HoldingList";
+import { HoldingsAdvisorCard } from "@/components/HoldingsAdvisorCard";
 import { PortfolioFilters, type FilterValue } from "@/components/PortfolioFilters";
 import { SignedAmount, SignedPct } from "@/components/SignedValue";
 import { Card, IconSearch, MoneyAmount, filterChipClass } from "@/components/ui";
 import {
+  OWNERSHIP_KO,
   accountIdsForInstitution,
   aggregateByTicker,
   filterLiveByAccountAndOwnership,
@@ -38,7 +40,7 @@ export function HoldingsClient({
     filters.inst && filters.inst !== "전체" ? filters.inst : null;
   const sub = filters.sub && filters.sub !== "전체" ? filters.sub : null;
 
-  const { items, totalValue, totalPnl, returnPct, totalCount } = useMemo(() => {
+  const { scopedLive, items, totalValue, totalPnl, returnPct, totalCount } = useMemo(() => {
     const accountIds = accountIdsForInstitution(accounts, institution, sub);
     const live = filterLiveByAccountAndOwnership(
       liveAll,
@@ -73,6 +75,7 @@ export function HoldingsClient({
     });
 
     return {
+      scopedLive: live,
       items: sorted,
       totalValue: val,
       totalPnl: pnl,
@@ -80,6 +83,13 @@ export function HoldingsClient({
       totalCount: agg.length,
     };
   }, [accounts, institution, liveAll, ownership, search, sortBy, sub]);
+
+  const scopeLabel = [
+    ownership ? OWNERSHIP_KO[ownership] || ownership : null,
+    institution || null,
+  ]
+    .filter(Boolean)
+    .join(" · ") || "전체";
 
   const queryStr = filterQuery({
     own: ownership,
@@ -114,6 +124,12 @@ export function HoldingsClient({
           onChange={setFilters}
         />
       </Suspense>
+
+      <HoldingsAdvisorCard
+        live={scopedLive}
+        accounts={accounts}
+        scopeLabel={scopeLabel}
+      />
 
       <div className="space-y-2.5">
         <div className="relative">

@@ -100,18 +100,29 @@ function ChatMarkdown({ content }: { content: string }) {
 export function ChatClient({
   initialTurns = [],
   speakerName = "회원",
+  initialQuery = "",
 }: {
   initialTurns?: Turn[];
   speakerName?: string;
+  initialQuery?: string;
 }) {
   const router = useRouter();
   const [turns, setTurns] = useState<Turn[]>(initialTurns);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialQuery);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [lightPending, setLightPending] = useState(false);
   const [draftStatus, setDraftStatus] = useState<Record<string, DraftStatus>>({});
   const endRef = useRef<HTMLDivElement>(null);
+  const autoSentRef = useRef(false);
+
+  useEffect(() => {
+    const q = initialQuery.trim();
+    if (!q || autoSentRef.current) return;
+    autoSentRef.current = true;
+    sendMessage(q, { light: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
