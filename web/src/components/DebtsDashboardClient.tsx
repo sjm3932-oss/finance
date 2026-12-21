@@ -16,6 +16,7 @@ import type {
   DebtTxRow,
 } from "@/lib/data-insights";
 import { deleteDebtTransaction } from "@/lib/actions/record";
+import { DebtPrepaySimulator } from "@/components/DebtPrepaySimulator";
 import {
   Badge,
   Card,
@@ -426,6 +427,11 @@ export function DebtsDashboardClient({ data }: { data: DebtDashboardData }) {
           />
         </div>
       </Card>
+
+      <DebtPrepaySimulator
+        debts={data.debts}
+        totalMonthlyPayment={data.estimatedMonthlyPayment}
+      />
 
       {data.byKind.length > 1 ? (
         <Card>
