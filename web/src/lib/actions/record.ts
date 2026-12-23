@@ -60,6 +60,7 @@ function revalidateRecord() {
   revalidatePath("/more/deposits");
   revalidatePath("/more/tax");
   revalidatePath("/calendar");
+  revalidatePath("/flows");
 }
 
 export async function createAccount(formData: FormData): Promise<ActionResult> {

@@ -143,12 +143,18 @@ export type AiRecordActionType =
   | "update_other_asset"
   | "delete_other_asset"
   | "create_debt"
+  | "update_debt"
+  | "delete_debt"
   | "change_debt_rate"
   | "record_debt_payment"
   | "adjust_debt"
   | "create_trade"
   | "create_dividend"
-  | "create_account";
+  | "create_account"
+  | "update_account"
+  | "create_cash_flow"
+  | "create_calendar_schedule"
+  | "delete_calendar_schedule";
 
 export type AiRecordDraft = {
   draft_id: string;

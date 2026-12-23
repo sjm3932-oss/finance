@@ -5,14 +5,20 @@ import {
   adjustDebt,
   changeDebtRate,
   createAccount,
+  createCalendarSchedule,
+  createCashFlow,
   createDebt,
   createDeposit,
   createDividend,
   createOtherAsset,
   createTrade,
+  deleteCalendarSchedule,
+  deleteDebt,
   deleteDeposit,
   deleteOtherAsset,
   recordDebtPayment,
+  updateAccount,
+  updateDebt,
   updateDeposit,
   updateOtherAsset,
 } from "@/lib/actions/record";
@@ -46,6 +52,10 @@ export async function executeAiRecord(
       return deleteOtherAsset(fd);
     case "create_debt":
       return createDebt(fd);
+    case "update_debt":
+      return updateDebt(fd);
+    case "delete_debt":
+      return deleteDebt(fd);
     case "change_debt_rate":
       return changeDebtRate(fd);
     case "record_debt_payment":
@@ -58,6 +68,14 @@ export async function executeAiRecord(
       return createDividend(fd);
     case "create_account":
       return createAccount(fd);
+    case "update_account":
+      return updateAccount(fd);
+    case "create_cash_flow":
+      return createCashFlow(fd);
+    case "create_calendar_schedule":
+      return createCalendarSchedule(fd);
+    case "delete_calendar_schedule":
+      return deleteCalendarSchedule(fd);
     default:
       return { ok: false, message: "지원하지 않는 기록 작업입니다." };
   }

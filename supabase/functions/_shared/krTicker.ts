@@ -42,7 +42,7 @@ async function naverBasic(code: string): Promise<{ name: string; price: number |
   }
 }
 
-async function naverSearchTicker(name: string): Promise<string | null> {
+export async function naverSearchTicker(name: string): Promise<string | null> {
   try {
     const res = await fetch(
       "https://m.stock.naver.com/front-api/search/autoComplete?" +

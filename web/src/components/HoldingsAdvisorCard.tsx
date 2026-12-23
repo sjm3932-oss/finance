@@ -146,6 +146,7 @@ export function HoldingsAdvisorCard({
           message: prompt,
           history: [],
           light: true,
+          skip_log: true,
         });
         setAiReply(res.reply);
         setAiFollowups(res.followups || []);

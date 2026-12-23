@@ -1,178 +1,419 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { invokeEdge } from "@/lib/edge";
+import { invokeEdgeStream } from "@/lib/edge";
 import { executeAiRecord } from "@/lib/actions/ai-record";
 import type { AiRecordDraft } from "@/lib/record";
+import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
+import {
+  RecordDraftCard,
+  type DraftStatus,
+} from "@/components/chat/RecordDraftCard";
+import { IconCamera, IconClose, IconSparkles } from "@/components/ui/Icons";
 
-type Source = { title: string; uri: string };
-type Turn = {
+export type Source = { title: string; uri: string };
+export type DeepLink = { label: string; href: string };
+
+export type ChatTurn = {
   role: "user" | "model";
   content: string;
+  speakerName?: string;
+  imagePreviewUrl?: string;
   sources?: Source[];
   followups?: string[];
+  deepLinks?: DeepLink[];
   proposedRecords?: AiRecordDraft[];
+  offTopic?: boolean;
 };
 
-type DraftStatus = {
-  state: "idle" | "saving" | "saved" | "cancelled" | "error";
-  message?: string;
+export type ChatPageContext = {
+  path: string;
+  label: string;
+  ticker?: string;
 };
 
-const STARTER_PROMPTS = [
-  "지금 우리 순자산 요약해줘",
-  "이번 달 수익률 상위·하위 종목 알려줘",
-  "하나은행 정기예금 1천만원 3.5% 등록해줘",
-  "아파트 시세 8억 5천으로 수정해줘",
+export type SmartReminder = {
+  id: string;
+  tag: string;
+  label: string;
+  prompt: string;
+};
+
+const DEFAULT_STARTER_PROMPTS = [
+  "지금 우리 순자산과 건강검진 요약해줘",
+  "여윳돈 1천만원으로 주담대 중도상환 vs 투자 비교해줘",
+  "환율이 1,500원 되면 우리 순자산 영향 알려줘",
+  "오늘 코스피·나스닥 시세와 내 보유 종목 움직임 알려줘",
 ];
 
-/** Lightweight zero-dependency inline markdown (**bold**, `code`). */
-function renderInline(text: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return (
-        <strong key={i} className="font-extrabold">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return (
-        <code
-          key={i}
-          className="rounded bg-canvas px-1 py-0.5 font-mono text-[12px]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return part;
-  });
+function contextualStarters(ctx: ChatPageContext | null): string[] {
+  if (!ctx) return DEFAULT_STARTER_PROMPTS;
+  if (ctx.ticker) {
+    return [
+      `${ctx.ticker} 현재 비중과 수익률 점검해줘`,
+      `${ctx.ticker} 최근 시세 움직임과 뉴스 알려줘`,
+      `${ctx.ticker} 배당이나 추가 매수 시 쏠림 영향은 어때?`,
+      "지금 우리 순자산 요약해줘",
+    ];
+  }
+  if (ctx.path.startsWith("/more/debts")) {
+    return [
+      "여윳돈 1천만원 중도상환하면 어느 대출이 제일 유리해?",
+      "대출 금리가 0.5%p 오르면 월 이자가 얼마나 늘어?",
+      "여윳돈 2천만원으로 대출 상환 vs 연 7% 투자 비교해줘",
+      "이번 달 대출 원리금 납부 기록해줘",
+    ];
+  }
+  if (ctx.path.startsWith("/calendar")) {
+    return [
+      "이번 달 다가오는 금융 일정과 납부액 정리해줘",
+      "매년 7월 31일 재산세 50만원 일정 등록해줘",
+      "곧 만기되는 예적금이나 대출 있어?",
+      "지금 우리 순자산 요약해줘",
+    ];
+  }
+  if (ctx.path.startsWith("/flows")) {
+    return [
+      "이번 달 수입·지출 현금흐름 요약해줘",
+      "오늘 식비 45,000원 지출 기록해줘",
+      "이번 달 월급 400만원 수입 기록해줘",
+      "고정 지출 줄일 만한 포인트 있을까?",
+    ];
+  }
+  if (ctx.path.startsWith("/more/deposits")) {
+    return [
+      "예적금 전체 잔액과 만기 일정 정리해줘",
+      "하나은행 정기예금 1천만원 연 3.5% 등록해줘",
+      "즉시 쓸 수 있는 현금 비중이 적당한지 점검해줘",
+      "지금 우리 순자산 요약해줘",
+    ];
+  }
+  if (ctx.path.startsWith("/more/tax")) {
+    return [
+      "올해 양도세 추정액과 절세 포인트 알려줘",
+      "해외주식 양도세 250만원 기본공제 활용법 알려줘",
+      "올해 배당 수령 내역 요약해줘",
+      "지금 우리 순자산 요약해줘",
+    ];
+  }
+  if (ctx.path.startsWith("/holdings")) {
+    return [
+      "보유 종목 수익률 상위·하위와 쏠림 점검해줘",
+      "오늘 내 보유 종목 등락과 주요 뉴스 알려줘",
+      "환율이 ±100원 움직이면 우리 포트폴리오 영향은?",
+      "신한투자증권 매수 내역 기록해줘",
+    ];
+  }
+  return DEFAULT_STARTER_PROMPTS;
 }
 
-function ChatMarkdown({ content }: { content: string }) {
-  const lines = content.split("\n");
-  return (
-    <div className="space-y-1.5">
-      {lines.map((line, idx) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={idx} className="h-1" />;
-        if (/^#{1,3}\s+/.test(trimmed)) {
-          return (
-            <p key={idx} className="pt-1 text-sm font-extrabold">
-              {renderInline(trimmed.replace(/^#{1,3}\s+/, ""))}
-            </p>
-          );
-        }
-        if (/^[-•*]\s+/.test(trimmed)) {
-          return (
-            <div key={idx} className="flex items-start gap-1.5">
-              <span className="mt-0.5 text-brand" aria-hidden>
-                •
-              </span>
-              <span className="flex-1">
-                {renderInline(trimmed.replace(/^[-•*]\s+/, ""))}
-              </span>
-            </div>
-          );
-        }
-        if (/^\d+\.\s+/.test(trimmed)) {
-          const m = /^(\d+\.)\s+(.*)$/.exec(trimmed);
-          if (m) {
-            return (
-              <div key={idx} className="flex items-start gap-1.5">
-                <span className="shrink-0 font-bold text-brand tabular-nums">
-                  {m[1]}
-                </span>
-                <span className="flex-1">{renderInline(m[2])}</span>
-              </div>
-            );
-          }
-        }
-        return <p key={idx}>{renderInline(line)}</p>;
-      })}
-    </div>
-  );
+type SpeechRecognitionEventLike = {
+  results: ArrayLike<ArrayLike<{ transcript?: string }>>;
+};
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+};
+
+type WindowWithSpeech = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
+
+async function compressImageToBase64(
+  file: File
+): Promise<{ base64: string; mimeType: string; previewUrl: string }> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("이미지를 읽지 못했습니다."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("이미지 디코딩에 실패했습니다."));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 1280;
+  let { width, height } = img;
+  if (width > maxDim || height > maxDim) {
+    const ratio = Math.min(maxDim / width, maxDim / height);
+    width = Math.max(1, Math.round(width * ratio));
+    height = Math.max(1, Math.round(height * ratio));
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    const [, rawB64 = ""] = dataUrl.split(",");
+    return { base64: rawB64, mimeType: file.type || "image/jpeg", previewUrl: dataUrl };
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+  const compressed = canvas.toDataURL("image/jpeg", 0.82);
+  const [, base64 = ""] = compressed.split(",");
+  return { base64, mimeType: "image/jpeg", previewUrl: compressed };
 }
+
+function newSessionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+type StreamFinalResponse = {
+  reply: string;
+  sources?: Source[];
+  followups?: string[];
+  deep_links?: DeepLink[];
+  proposed_records?: AiRecordDraft[];
+  off_topic?: boolean;
+};
 
 export function ChatClient({
   initialTurns = [],
+  initialSessionId,
   speakerName = "회원",
   initialQuery = "",
+  pageContext = null,
+  reminders = [],
 }: {
-  initialTurns?: Turn[];
+  initialTurns?: ChatTurn[];
+  initialSessionId?: string;
   speakerName?: string;
   initialQuery?: string;
+  pageContext?: ChatPageContext | null;
+  reminders?: SmartReminder[];
 }) {
   const router = useRouter();
-  const [turns, setTurns] = useState<Turn[]>(initialTurns);
+  const [sessionId, setSessionId] = useState<string>(
+    () => initialSessionId || newSessionId()
+  );
+  const [turns, setTurns] = useState<ChatTurn[]>(initialTurns);
+  const [savedPrevTurns, setSavedPrevTurns] = useState<ChatTurn[] | null>(null);
   const [input, setInput] = useState(initialQuery);
-  const [pending, start] = useTransition();
+  const [pending, setPending] = useState(false);
+  const [statusText, setStatusText] = useState<string>("답변 준비 중…");
+  const [streamingText, setStreamingText] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
-  const [lightPending, setLightPending] = useState(false);
   const [draftStatus, setDraftStatus] = useState<Record<string, DraftStatus>>({});
+  const [attachedImage, setAttachedImage] = useState<{
+    base64: string;
+    mimeType: string;
+    previewUrl: string;
+    name: string;
+  } | null>(null);
+  const [listening, setListening] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+
   const endRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const autoSentRef = useRef(false);
+
+  const starters = useMemo(() => contextualStarters(pageContext), [pageContext]);
+
+  useEffect(() => {
+    const w = window as WindowWithSpeech;
+    setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
+  }, []);
 
   useEffect(() => {
     const q = initialQuery.trim();
     if (!q || autoSentRef.current) return;
     autoSentRef.current = true;
-    sendMessage(q, { light: true });
+    sendMessage(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, pending]);
+  }, [turns, pending, streamingText]);
 
-  function sendMessage(raw: string, opts?: { light?: boolean }) {
-    const message = raw.trim();
-    if (!message || pending) return;
-    setInput("");
+  // Auto-grow textarea height smoothly up to ~5 lines
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [input]);
+
+  function startNewChat() {
+    if (pending) stopGenerating();
+    if (turns.length) {
+      setSavedPrevTurns(turns);
+    }
+    setTurns([]);
+    setSessionId(newSessionId());
     setError(null);
-    const history = turns.map(({ role, content }) => ({ role, content }));
-    const light = opts?.light === true || history.length > 0;
-    setLightPending(light);
-    setTurns((t) => [...t, { role: "user", content: message }]);
+    setStreamingText("");
+    setAttachedImage(null);
+  }
 
-    start(async () => {
-      try {
-        const res = await invokeEdge<{
-          reply: string;
-          sources?: Source[];
-          followups?: string[];
-          proposed_records?: AiRecordDraft[];
-        }>("wealth-chat", {
-          message,
+  function restorePrevChat() {
+    if (!savedPrevTurns) return;
+    setTurns(savedPrevTurns);
+    setSavedPrevTurns(null);
+  }
+
+  function stopGenerating() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }
+
+  async function handleImageFile(file: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("이미지 파일(PNG, JPG, WEBP)만 첨부할 수 있어요.");
+      return;
+    }
+    try {
+      setError(null);
+      const compressed = await compressImageToBase64(file);
+      setAttachedImage({ ...compressed, name: file.name || "스크린샷.jpg" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "이미지 처리에 실패했습니다.");
+    }
+  }
+
+  function toggleVoiceInput() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as WindowWithSpeech;
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) return;
+    try {
+      const rec = new Ctor();
+      rec.lang = "ko-KR";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (e) => {
+        const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        }
+      };
+      rec.onerror = () => setListening(false);
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  }
+
+  async function sendMessage(raw: string) {
+    const message = raw.trim();
+    const img = attachedImage;
+    if ((!message && !img) || pending) return;
+
+    const displayMessage =
+      message || "첨부한 금융 이미지를 분석해서 요약하거나 기록 초안을 만들어줘";
+
+    setInput("");
+    setAttachedImage(null);
+    setError(null);
+    setPending(true);
+    setStreamingText("");
+    setStatusText(img ? "이미지 분석 및 자산 확인 중…" : "질문 확인 중…");
+
+    const history = turns.slice(-8).map(({ role, content }) => ({ role, content }));
+    setTurns((t) => [
+      ...t,
+      {
+        role: "user",
+        content: displayMessage,
+        speakerName,
+        imagePreviewUrl: img?.previewUrl,
+      },
+    ]);
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    try {
+      const res = await invokeEdgeStream<StreamFinalResponse>(
+        "wealth-chat",
+        {
+          message: displayMessage,
           history,
-          light,
-        });
-        setTurns((t) => [
-          ...t,
-          {
-            role: "model",
-            content: res.reply,
-            sources: res.sources || [],
-            followups: res.followups || [],
-            proposedRecords: res.proposed_records || [],
+          session_id: sessionId,
+          ...(pageContext ? { page_context: pageContext } : {}),
+          ...(img
+            ? { image_base64: img.base64, image_mime_type: img.mimeType }
+            : {}),
+        },
+        {
+          signal: ctrl.signal,
+          onStatus: (st) => {
+            if (st.message) setStatusText(st.message);
           },
-        ]);
-      } catch (e) {
+          onDelta: (chunk) => {
+            setStreamingText((prev) => prev + chunk);
+          },
+        }
+      );
+
+      setTurns((t) => [
+        ...t,
+        {
+          role: "model",
+          content: res.reply,
+          sources: res.sources || [],
+          followups: res.followups || [],
+          deepLinks: res.deep_links || [],
+          proposedRecords: res.proposed_records || [],
+          offTopic: res.off_topic === true,
+        },
+      ]);
+      setStreamingText("");
+    } catch (e) {
+      const isAbort = e instanceof DOMException && e.name === "AbortError";
+      if (isAbort) {
+        if (streamingText.trim()) {
+          setTurns((t) => [
+            ...t,
+            { role: "model", content: `${streamingText.trim()}\n\n(응답 생성이 중단되었습니다.)` },
+          ]);
+        } else {
+          setTurns((t) => t.slice(0, -1));
+          setInput(message);
+        }
+      } else {
         const msg = e instanceof Error ? e.message : "챗 실패";
         setError(
           /load failed/i.test(msg)
-            ? "연결이 끊겼어요. 잠시 후 다시 보내거나, 아래 추천 질문으로 짧게 이어서 물어보세요."
+            ? "연결이 끊겼어요. 잠시 후 다시 보내거나 짧게 나눠서 물어보세요."
             : msg
         );
         setTurns((t) => t.slice(0, -1));
         setInput(message);
-      } finally {
-        setLightPending(false);
+        if (img) setAttachedImage(img);
       }
-    });
+      setStreamingText("");
+    } finally {
+      abortRef.current = null;
+      setPending(false);
+    }
   }
 
   async function saveDraft(draft: AiRecordDraft) {
@@ -233,34 +474,108 @@ export function ChatClient({
     !pending && last?.role === "model" ? last.followups || [] : [];
 
   return (
-    <div className="flex min-h-[calc(100dvh-8rem)] flex-col">
+    <div className="flex min-h-[calc(100dvh-5.5rem)] flex-col">
+      {/* Top toolbar */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h1 className="text-lg font-extrabold tracking-tight text-ink">
+              자산 챗
+            </h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-extrabold text-brand-dark">
+              <IconSparkles size={10} />
+              <span>자산·투자·금융 전용</span>
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[11px] text-muted">
+            {speakerName} 님
+            {pageContext ? ` · ${pageContext.label}에서 이동` : " · 질문 · 시뮬레이션 · 말/캡처로 바로 기록"}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {savedPrevTurns && !turns.length ? (
+            <button
+              type="button"
+              onClick={restorePrevChat}
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-[11px] font-bold text-muted transition hover:text-ink"
+            >
+              이전 대화
+            </button>
+          ) : null}
+          {turns.length > 0 ? (
+            <button
+              type="button"
+              onClick={startNewChat}
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-[11px] font-extrabold text-ink transition active:scale-95 hover:border-brand/50"
+            >
+              + 새 대화
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Messages area */}
       <div className="flex-1 space-y-3 overflow-y-auto pb-3">
         {!turns.length ? (
-          <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 shadow-soft">
-            <div>
-              <p className="text-base font-extrabold tracking-tight text-ink">
-                무엇을 도와드릴까요?
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                자산 현황을 물어보거나 말로 바로 예적금·부동산·매매를 기록할 수
-                있어요.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              {STARTER_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  disabled={pending}
-                  onClick={() => sendMessage(prompt)}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/80 px-3.5 py-2.5 text-left text-xs font-bold text-ink transition active:scale-[0.98] hover:border-brand/50"
-                >
-                  <span>{prompt}</span>
-                  <span className="text-brand" aria-hidden>
-                    →
-                  </span>
-                </button>
-              ))}
+          <div className="space-y-3">
+            {reminders.length > 0 ? (
+              <div className="space-y-2 rounded-2xl border border-brand/25 bg-brand-soft/45 p-3.5">
+                <p className="text-[11px] font-extrabold text-brand-dark">
+                  놓치기 쉬운 자산 체크인
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {reminders.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      disabled={pending}
+                      onClick={() => sendMessage(r.prompt)}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5 text-left text-xs font-bold text-ink shadow-sm transition active:scale-[0.98]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded-md bg-brand-soft px-1.5 py-0.5 text-[10px] font-extrabold text-brand-dark">
+                          {r.tag}
+                        </span>
+                        <span className="truncate">{r.label}</span>
+                      </span>
+                      <span className="shrink-0 text-brand" aria-hidden>
+                        →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-soft">
+              <div>
+                <p className="text-base font-extrabold tracking-tight text-ink">
+                  {pageContext
+                    ? `${pageContext.label}에 대해 물어보세요`
+                    : "무엇을 도와드릴까요?"}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  순자산·종목·환율·중도상환 시뮬레이션부터 말이나 캡처로
+                  예적금·부채·현금흐름·일정까지 바로 기록할 수 있어요.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                {starters.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => sendMessage(prompt)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/80 px-3.5 py-2.5 text-left text-xs font-bold text-ink transition active:scale-[0.98] hover:border-brand/50"
+                  >
+                    <span>{prompt}</span>
+                    <span className="text-brand" aria-hidden>
+                      →
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : null}
@@ -271,25 +586,61 @@ export function ChatClient({
             const st = draftStatus[d.draft_id]?.state;
             return st !== "saved" && st !== "cancelled";
           });
+          const userLabel = t.speakerName || speakerName;
+
           return (
             <div key={i} className="space-y-2">
               <div
                 className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   t.role === "user"
                     ? "ml-8 bg-brand text-white"
-                    : "mr-6 border border-line bg-surface text-ink"
+                    : t.offTopic
+                      ? "mr-6 border border-warn-line bg-warn-soft/50 text-ink"
+                      : "mr-6 border border-line bg-surface text-ink"
                 }`}
               >
-                <div className="mb-1 text-[11px] font-bold opacity-70">
-                  {t.role === "user" ? speakerName : "부자뚱"}
+                <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-bold opacity-75">
+                  <span>{t.role === "user" ? userLabel : "부자뚱"}</span>
+                  {t.offTopic ? (
+                    <span className="rounded-full bg-surface/80 px-1.5 py-0.5 text-[10px] text-warn">
+                      금융 전용 안내
+                    </span>
+                  ) : null}
                 </div>
+
+                {t.imagePreviewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={t.imagePreviewUrl}
+                    alt="첨부한 금융 스크린샷"
+                    className="mb-2 max-h-44 rounded-xl border border-white/25 object-contain"
+                  />
+                ) : null}
+
                 {t.role === "model" ? (
                   <ChatMarkdown content={t.content} />
                 ) : (
                   <div className="whitespace-pre-wrap">{t.content}</div>
                 )}
+
+                {t.deepLinks?.length ? (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line/70 pt-2">
+                    {t.deepLinks.map((dl) => (
+                      <Link
+                        key={dl.href}
+                        href={dl.href}
+                        prefetch
+                        className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-[11px] font-extrabold text-brand-dark ring-1 ring-line transition hover:border-brand"
+                      >
+                        <span>{dl.label}</span>
+                        <span aria-hidden>→</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+
                 {t.sources?.length ? (
-                  <ul className="mt-3 space-y-1 border-t border-line/80 pt-2 text-[11px] text-muted">
+                  <ul className="mt-2.5 space-y-1 border-t border-line/70 pt-2 text-[11px] text-muted">
                     {t.sources.slice(0, 3).map((s) => (
                       <li key={s.uri} className="truncate">
                         <a
@@ -323,107 +674,15 @@ export function ChatClient({
                     </div>
                   ) : null}
 
-                  {drafts.map((d) => {
-                    const st = draftStatus[d.draft_id] || { state: "idle" };
-                    const isSaving = st.state === "saving";
-                    const isSaved = st.state === "saved";
-                    const isCancelled = st.state === "cancelled";
-
-                    return (
-                      <div
-                        key={d.draft_id}
-                        className={`rounded-2xl border bg-surface p-4 shadow-soft ${
-                          d.destructive
-                            ? "border-up/40"
-                            : isSaved
-                              ? "border-brand/40"
-                              : "border-line"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
-                              d.destructive
-                                ? "bg-up-soft text-up"
-                                : "bg-brand-soft text-brand-dark"
-                            }`}
-                          >
-                            {d.badge}
-                          </span>
-                          {isSaved ? (
-                            <span className="text-xs font-extrabold text-brand">
-                              저장 완료
-                            </span>
-                          ) : isCancelled ? (
-                            <span className="text-xs font-bold text-muted">
-                              취소됨
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-2 text-sm font-extrabold tracking-tight text-ink">
-                          {d.title}
-                        </div>
-
-                        {d.details.length ? (
-                          <dl className="mt-2.5 space-y-1 border-t border-line/80 pt-2.5 text-xs">
-                            {d.details.map((row, idx) => (
-                              <div
-                                key={`${row.label}-${idx}`}
-                                className="flex items-start justify-between gap-3"
-                              >
-                                <dt className="shrink-0 font-semibold text-muted">
-                                  {row.label}
-                                </dt>
-                                <dd className="text-right font-bold text-ink tabular-nums">
-                                  {row.value}
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
-                        ) : null}
-
-                        {st.state === "saved" && st.message ? (
-                          <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-xs font-bold text-brand-dark">
-                            {st.message}
-                          </p>
-                        ) : null}
-
-                        {st.state === "error" && st.message ? (
-                          <p className="mt-3 rounded-xl bg-up-soft px-3 py-2 text-xs font-bold text-up">
-                            {st.message}
-                          </p>
-                        ) : null}
-
-                        {!isSaved && !isCancelled ? (
-                          <div className="mt-3 flex gap-2">
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() => saveDraft(d)}
-                              className={`flex-1 rounded-xl px-3 py-2.5 text-xs font-extrabold text-white transition active:scale-[0.98] disabled:opacity-60 ${
-                                d.destructive ? "bg-up" : "bg-brand"
-                              }`}
-                            >
-                              {isSaving
-                                ? "반영 중…"
-                                : d.destructive
-                                  ? "삭제 확인"
-                                  : "저장하기"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() => cancelDraft(d.draft_id)}
-                              className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs font-bold text-muted transition active:scale-[0.98] disabled:opacity-60"
-                            >
-                              취소
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                  {drafts.map((d) => (
+                    <RecordDraftCard
+                      key={d.draft_id}
+                      draft={d}
+                      status={draftStatus[d.draft_id] || { state: "idle" }}
+                      onSave={saveDraft}
+                      onCancel={cancelDraft}
+                    />
+                  ))}
                 </div>
               ) : null}
             </div>
@@ -439,8 +698,8 @@ export function ChatClient({
                   key={q}
                   type="button"
                   disabled={pending}
-                  onClick={() => sendMessage(q, { light: true })}
-                  className="rounded-2xl border border-brand/30 bg-brand-soft px-4 py-3 text-left text-sm font-semibold text-brand-dark transition-transform active:scale-[0.98] disabled:opacity-60"
+                  onClick={() => sendMessage(q)}
+                  className="rounded-2xl border border-brand/30 bg-brand-soft px-4 py-2.5 text-left text-xs font-bold text-brand-dark transition-transform active:scale-[0.98] disabled:opacity-60"
                 >
                   {q}
                 </button>
@@ -450,19 +709,31 @@ export function ChatClient({
         ) : null}
 
         {pending ? (
-          <div className="mr-12 rounded-2xl border border-line bg-surface px-4 py-3">
-            <div className="mb-1 text-[11px] font-bold text-muted">부자뚱</div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-brand">
+          <div className="mr-6 rounded-2xl border border-line bg-surface px-4 py-3 text-sm leading-relaxed text-ink">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-muted">부자뚱</span>
+              <button
+                type="button"
+                onClick={stopGenerating}
+                className="rounded-md bg-canvas px-2 py-0.5 text-[10px] font-extrabold text-muted hover:text-up"
+              >
+                중단
+              </button>
+            </div>
+            {streamingText ? (
+              <ChatMarkdown content={streamingText} />
+            ) : null}
+            <div
+              className={`flex items-center gap-2 text-xs font-semibold text-brand ${
+                streamingText ? "mt-2 border-t border-line/60 pt-2" : ""
+              }`}
+            >
               <span className="inline-flex gap-1" aria-hidden>
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand [animation-delay:-0.2s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand [animation-delay:-0.1s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand" />
               </span>
-              <span>
-                {lightPending
-                  ? "답변 및 기록 초안 정리 중…"
-                  : "시세 확인 후 답변 생성 중…"}
-              </span>
+              <span>{statusText}</span>
             </div>
           </div>
         ) : null}
@@ -475,36 +746,134 @@ export function ChatClient({
         <div ref={endRef} />
       </div>
 
+      {/* Composer */}
       <div
-        className="sticky z-30 border-t border-line bg-canvas/95 pt-3 backdrop-blur"
+        className="sticky z-30 border-t border-line bg-canvas/95 pt-2.5 backdrop-blur"
         style={{
           bottom: 0,
           paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",
         }}
       >
-        <div className="flex items-stretch gap-2">
+        {attachedImage ? (
+          <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-brand/30 bg-surface p-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={attachedImage.previewUrl}
+              alt="첨부 미리보기"
+              className="h-11 w-11 rounded-lg border border-line object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-extrabold text-ink">
+                {attachedImage.name}
+              </p>
+              <p className="text-[10px] text-muted">
+                금융 스크린샷·영수증 자동 분석 준비됨
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAttachedImage(null)}
+              aria-label="이미지 제거"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
+            >
+              <IconClose size={14} />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex items-end gap-1.5">
           <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="sr-only"
+            onChange={(e) => {
+              handleImageFile(e.target.files?.[0] || null);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="금융 스크린샷 첨부"
+            title="스크린샷·명세서 첨부"
+            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-muted transition active:scale-95 hover:text-brand disabled:opacity-50"
+          >
+            <IconCamera size={18} />
+          </button>
+
+          {speechSupported ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={toggleVoiceInput}
+              aria-label={listening ? "음성 입력 중지" : "음성으로 입력"}
+              title="음성 입력"
+              className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-50 ${
+                listening
+                  ? "border-up bg-up-soft text-up animate-pulse"
+                  : "border-line bg-surface text-muted hover:text-brand"
+              }`}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="2" />
+                <path
+                  d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          ) : null}
+
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              for (const item of Array.from(items)) {
+                if (item.type.startsWith("image/")) {
+                  const file = item.getAsFile();
+                  if (file) {
+                    e.preventDefault();
+                    handleImageFile(file);
+                    break;
+                  }
+                }
+              }
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
                 e.preventDefault();
                 send();
               }
             }}
-            placeholder="질문하거나 기록을 지시해 보세요"
+            placeholder={
+              listening
+                ? "말씀해 주세요…"
+                : "자산·투자 질문, 시뮬레이션, 말로 바로 기록…"
+            }
             disabled={pending}
             enterKeyHint="send"
-            autoComplete="off"
-            autoCorrect="off"
             aria-label="채팅 메시지"
-            className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base font-semibold text-ink placeholder:font-normal placeholder:text-muted outline-none focus:border-brand disabled:opacity-60"
+            className="min-h-11 max-h-32 min-w-0 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-semibold text-ink placeholder:font-normal placeholder:text-muted outline-none focus:border-brand disabled:opacity-60"
           />
+
           <button
             type="button"
             onClick={send}
-            disabled={pending || !input.trim()}
-            className="shrink-0 rounded-xl bg-brand px-4 text-base font-extrabold text-white transition active:scale-95 disabled:opacity-50"
+            disabled={pending || (!input.trim() && !attachedImage)}
+            className="h-11 shrink-0 rounded-xl bg-brand px-4 text-sm font-extrabold text-white transition active:scale-95 disabled:opacity-50"
           >
             전송
           </button>
