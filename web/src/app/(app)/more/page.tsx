@@ -33,7 +33,7 @@ const SECTIONS: { heading: string; items: MenuLink[] }[] = [
     items: [
       {
         title: "기록하기",
-        body: "계좌 · 예적금 · 부동산·기타 · 매매 · 배당 · 부채",
+        body: "계좌 · 예적금 · 부동산·기타 · 매매 · 배당 · 이자 · 부채",
         href: "/record",
         icon: IconEdit,
         iconTone: "bg-brand-soft text-brand-dark",

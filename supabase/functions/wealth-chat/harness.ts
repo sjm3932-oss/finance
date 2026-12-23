@@ -231,15 +231,6 @@ export function buildDeepLinks(opts: {
   ) {
     add("자산 캘린더", "/calendar");
   }
-  if (
-    actions.has("create_cash_flow") ||
-    /(현금흐름|생활비|월급|지출|수입)/.test(combined)
-  ) {
-    add("현금흐름 내역", "/flows");
-  }
-  if (/(양도세|세금|절세|공제|배당세)/.test(combined)) {
-    add("세금 요약", "/more/tax");
-  }
   if (/(순자산|건강검진|쏠림|유동성|환율\s*비중)/.test(combined)) {
     add("순자산 · 건강검진", "/more/net-worth");
   }

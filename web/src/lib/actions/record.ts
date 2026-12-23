@@ -58,9 +58,7 @@ function revalidateRecord() {
   revalidatePath("/more/other-assets");
   revalidatePath("/more/debts");
   revalidatePath("/more/deposits");
-  revalidatePath("/more/tax");
   revalidatePath("/calendar");
-  revalidatePath("/flows");
 }
 
 export async function createAccount(formData: FormData): Promise<ActionResult> {
@@ -627,7 +625,7 @@ export async function createDividend(formData: FormData): Promise<ActionResult> 
 export async function createCashFlow(formData: FormData): Promise<ActionResult> {
   try {
     const { supabase, user } = await requireAllowedUser();
-    const flow_type = str(formData.get("flow_type")) || "expense";
+    const rawType = str(formData.get("flow_type")) || "income";
     const category = str(formData.get("category"));
     const amount = num(formData.get("amount"));
     const currency = str(formData.get("currency")) || "KRW";
@@ -635,13 +633,19 @@ export async function createCashFlow(formData: FormData): Promise<ActionResult> 
     const account_id = str(formData.get("account_id")) || null;
     const memo = str(formData.get("memo")) || null;
 
-    if (!category) return fail("카테고리를 입력하세요.");
-    if (!flow_date) return fail("일자를 입력하세요.");
+    if (rawType !== "income") {
+      return fail("현재 이자수입만 기록할 수 있습니다.");
+    }
+    if (!category) return fail("이자 종류를 선택하세요.");
+    if (!category.includes("이자") && !category.toLowerCase().includes("interest")) {
+      return fail("현재 이자수입 항목만 기록할 수 있습니다.");
+    }
+    if (!flow_date) return fail("입금일을 입력하세요.");
     if (!Number.isFinite(amount) || amount <= 0) return fail("금액을 확인하세요.");
 
     const payload: Record<string, unknown> = {
       user_id: user.id,
-      flow_type,
+      flow_type: "income",
       category,
       amount,
       currency,
@@ -653,7 +657,7 @@ export async function createCashFlow(formData: FormData): Promise<ActionResult> 
     const { error } = await supabase.from("cash_flows").insert(payload);
     if (error) return dbFail(error);
     revalidateRecord();
-    return ok("현금흐름을 기록했습니다.");
+    return ok("이자수입을 기록했습니다.");
   } catch (e) {
     return fail(e instanceof Error ? e.message : "실패했습니다.");
   }

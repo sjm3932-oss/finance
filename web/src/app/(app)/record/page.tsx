@@ -17,7 +17,7 @@ const TABS = [
   { id: "account", label: "계좌" },
   { id: "deposit", label: "예적금" },
   { id: "wealth", label: "부동산·기타" },
-  { id: "flows", label: "매매·배당" },
+  { id: "flows", label: "매매·배당·이자" },
   { id: "debt", label: "부채" },
 ] as const;
 

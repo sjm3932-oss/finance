@@ -707,50 +707,6 @@ export async function loadDebtDashboard(accountIds: string[] | null) {
   };
 }
 
-export async function loadTaxYear(year?: number) {
-  const supabase = await createClient();
-  const y = year || Number(todayKst().slice(0, 4));
-  const [{ data: authData }, rec] = await Promise.all([
-    supabase.auth.getUser(),
-    safeSelect<{
-      user_id: string;
-      tax_year: number;
-      cum_capital_gain: number | null;
-      tax_threshold: number | null;
-      dividend_tax: number | null;
-      updated_at?: string | null;
-    }>(() =>
-      supabase
-        .from("tax_records")
-        .select("user_id,tax_year,cum_capital_gain,tax_threshold,dividend_tax,updated_at")
-        .eq("tax_year", y)
-        .order("updated_at", { ascending: false })
-    ),
-  ]);
-
-  if (rec.length) {
-    const uid = authData?.user?.id;
-    const r = (uid ? rec.find((row) => row.user_id === uid) : null) ?? rec[0];
-    const gain = Math.max(
-      0,
-      Number(r.cum_capital_gain || 0) - Number(r.tax_threshold ?? 2_500_000)
-    );
-    return {
-      year: y,
-      row: {
-        tax_year: y,
-        taxable_gain: gain,
-        estimated_tax: gain * 0.22,
-        cum_capital_gain: r.cum_capital_gain,
-        tax_threshold: r.tax_threshold,
-        dividend_tax: r.dividend_tax,
-      },
-    };
-  }
-
-  return { year: y, row: null };
-}
-
 export { dividendStats };
 
 export async function loadCalendarSupport(opts?: {

@@ -18,7 +18,7 @@ import {
     "주담대 중도상환 vs S&P500 투자 뭐가 유리해?",
     "환율 1500원 되면 우리 자산 영향 알려줘",
     "매년 7월 31일 재산세 60만원 일정 등록해줘",
-    "오늘 식비 45000원 지출 기록해줘",
+    "여기에 가계부 기능이 있어?",
     "SCHD 배당 언제 들어와?",
     "안녕하세요",
   ];
@@ -175,6 +175,18 @@ import {
   });
   assert.ok(links.some((l) => l.href === "/holdings/SCHD"));
   assert.ok(links.some((l) => l.href === "/more/debts"));
+
+  const noDeadLinks = buildDeepLinks({
+    message: "여기에 가계부 기능이 있어? 양도세랑 세금 요약 화면도 알려줘",
+    reply: "현재 앱에서 지원하지 않습니다.",
+    holdings: [],
+    proposedActions: [],
+  });
+  assert.equal(
+    noDeadLinks.some((l) => l.href === "/flows" || l.href === "/more/tax"),
+    false,
+    "Should not emit removed /flows or /more/tax deep links"
+  );
 }
 
 console.log("ALL WEALTH-CHAT HARNESS & SIMULATOR TESTS PASSED");

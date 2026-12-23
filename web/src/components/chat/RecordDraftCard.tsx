@@ -152,7 +152,7 @@ function destinationLinkForAction(action: AiRecordActionType): { label: string; 
     case "create_dividend":
       return { label: "보유 종목 보기", href: "/holdings" };
     case "create_cash_flow":
-      return { label: "현금흐름 보기", href: "/flows" };
+      return { label: "손익 분석 보기", href: "/pnl" };
     case "create_calendar_schedule":
     case "delete_calendar_schedule":
       return { label: "자산 캘린더 보기", href: "/calendar" };

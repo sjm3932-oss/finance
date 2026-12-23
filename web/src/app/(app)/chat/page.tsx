@@ -14,9 +14,7 @@ function pageLabelFromPath(from: string, ticker?: string): string | null {
   if (from.startsWith("/more/deposits")) return "예적금";
   if (from.startsWith("/more/other-assets")) return "기타자산";
   if (from.startsWith("/more/net-worth")) return "순자산 · 건강검진";
-  if (from.startsWith("/more/tax")) return "세금";
   if (from.startsWith("/calendar")) return "자산 캘린더";
-  if (from.startsWith("/flows")) return "현금흐름";
   if (from.startsWith("/pnl")) return "손익";
   return null;
 }

@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { createTrade, createDividend, createCashFlow } from "@/lib/actions/record";
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-} from "@/lib/record";
+import { INTEREST_INCOME_CATEGORIES } from "@/lib/record";
 import { todayKst } from "@/lib/dates";
 import { ActionForm, Field, Panel, inputClass } from "@/components/record/FormUI";
 
 type Account = { id: string; institution: string | null; currency?: string | null };
-type FlowTab = "trade" | "dividend" | "cash";
+type FlowTab = "trade" | "dividend" | "interest";
 
 function today() {
   return todayKst();
@@ -19,7 +16,7 @@ function today() {
 const TABS: { id: FlowTab; label: string }[] = [
   { id: "trade", label: "매매" },
   { id: "dividend", label: "배당" },
-  { id: "cash", label: "현금" },
+  { id: "interest", label: "이자수입" },
 ];
 
 export function FlowForms({ accounts }: { accounts: Account[] }) {
@@ -184,28 +181,26 @@ export function FlowForms({ accounts }: { accounts: Account[] }) {
         </Panel>
       ) : null}
 
-      {tab === "cash" ? (
-        <Panel title="현금흐름">
-          <ActionForm action={createCashFlow} submitLabel="현금 기록">
-            <Field label="유형">
-              <select name="flow_type" className={inputClass} defaultValue="expense">
-                <option value="income">수입</option>
-                <option value="expense">지출</option>
-              </select>
-            </Field>
-            <Field label="카테고리">
-              <input
+      {tab === "interest" ? (
+        <Panel title="이자수입">
+          <p className="mb-3 text-xs text-muted">
+            예적금·예수금·CMA 등 이자수입을 기록하면 손익 분석에 반영됩니다.
+          </p>
+          <ActionForm action={createCashFlow} submitLabel="이자수입 기록">
+            <input type="hidden" name="flow_type" value="income" />
+            <Field label="이자 종류">
+              <select
                 name="category"
                 required
-                list="cash-cats"
+                defaultValue={INTEREST_INCOME_CATEGORIES[0]}
                 className={inputClass}
-                placeholder="생활비 / 월급 등"
-              />
-              <datalist id="cash-cats">
-                {[...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES].map((c) => (
-                  <option key={c} value={c} />
+              >
+                {INTEREST_INCOME_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </Field>
             <Field label="금액">
               <input
@@ -224,7 +219,7 @@ export function FlowForms({ accounts }: { accounts: Account[] }) {
                   <option value="USD">USD</option>
                 </select>
               </Field>
-              <Field label="일자">
+              <Field label="입금일">
                 <input
                   name="flow_date"
                   type="date"
@@ -245,7 +240,7 @@ export function FlowForms({ accounts }: { accounts: Account[] }) {
               </select>
             </Field>
             <Field label="메모">
-              <input name="memo" className={inputClass} />
+              <input name="memo" className={inputClass} placeholder="예: 하나은행 정기예금 만기이자" />
             </Field>
           </ActionForm>
         </Panel>

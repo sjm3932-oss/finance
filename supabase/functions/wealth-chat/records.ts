@@ -29,7 +29,6 @@ export type RecordActionType =
   | "create_dividend"
   | "create_account"
   | "update_account"
-  | "create_cash_flow"
   | "create_calendar_schedule"
   | "delete_calendar_schedule";
 
@@ -853,48 +852,6 @@ export async function stageProposedRecords(
       continue;
     }
 
-    if (action === "create_cash_flow") {
-      const flow_type = cleanStr(item.flow_type) === "income" ? "income" : "expense";
-      const category = cleanStr(item.category) || (flow_type === "income" ? "기타수입" : "생활비");
-      const amount = cleanNum(item.amount);
-      const currency = (cleanStr(item.currency) || "KRW").toUpperCase();
-      const flow_date = normalizeDateStr(item.flow_date) || normalizeDateStr(item.tx_date) || rc.todayKst;
-      const account_id = cleanStr(item.account_id);
-      const memo = cleanStr(item.memo);
-
-      if (amount === null || amount <= 0) {
-        errors.push("현금흐름 금액(원)이 필요합니다.");
-        continue;
-      }
-      const acct = account_id
-        ? rc.accounts.find((a) => String(a.id) === account_id)
-        : null;
-      sink.push({
-        draft_id: draftId,
-        action,
-        badge: flow_type === "income" ? "수입 기록" : "지출 기록",
-        title: `${category} · ${fmtMoneyLabel(amount, currency)}`,
-        details: [
-          { label: "구분 · 항목", value: `${flow_type === "income" ? "수입" : "지출"} · ${category}` },
-          { label: "금액", value: fmtMoneyLabel(amount, currency) },
-          { label: "일자", value: flow_date },
-          ...(acct ? [{ label: "계좌", value: cleanStr(acct.institution) }] : []),
-          ...(memo ? [{ label: "메모", value: memo }] : []),
-        ],
-        payload: {
-          flow_type,
-          category,
-          amount: String(amount),
-          currency,
-          flow_date,
-          account_id: acct ? String(acct.id) : "",
-          memo,
-        },
-      });
-      stagedSummaries.push(`create_cash_flow(${flow_type}): ${category} ${amount}`);
-      continue;
-    }
-
     if (action === "create_calendar_schedule") {
       const title = cleanStr(item.title) || cleanStr(item.name);
       const rawKind = cleanStr(item.schedule_kind) || "tax";
@@ -980,7 +937,7 @@ export const RECORD_TOOL_DECLARATIONS = [
   {
     name: "propose_wealth_records",
     description:
-      "예적금·기타자산(부동산/연금/보험/암호화폐)·부채(등록/수정/삭제/금리변경/납부/상환/추가차입)·수기 증권 계좌 매수/매도(신한투자증권 등)·수기 배당·계좌(추가/수정)·현금흐름(수입/지출)·금융 캘린더 일정의 확인 초안 카드를 생성합니다. DB에 직접 쓰지 않으며 사용자가 저장 버튼을 눌러야 반영됩니다.",
+      "예적금·기타자산(부동산/연금/보험/암호화폐)·부채(등록/수정/삭제/금리변경/납부/상환/추가차입)·수기 증권 계좌 매수/매도(신한투자증권 등)·수기 배당·계좌(추가/수정)·금융 캘린더 일정의 확인 초안 카드를 생성합니다. DB에 직접 쓰지 않으며 사용자가 저장 버튼을 눌러야 반영됩니다.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -1009,7 +966,6 @@ export const RECORD_TOOL_DECLARATIONS = [
                   "create_dividend",
                   "create_account",
                   "update_account",
-                  "create_cash_flow",
                   "create_calendar_schedule",
                   "delete_calendar_schedule",
                 ],
@@ -1061,17 +1017,6 @@ export const RECORD_TOOL_DECLARATIONS = [
                 enum: ["brokerage", "bank", "loan"],
                 description: "계좌 유형",
               },
-              flow_type: {
-                type: "STRING",
-                enum: ["income", "expense"],
-                description: "현금흐름 구분 (income=수입, expense=지출)",
-              },
-              category: {
-                type: "STRING",
-                description:
-                  "현금흐름 항목 (수입: 월급/사업소득/이자/증권입금/예수금이자/기타수입, 지출: 생활비/주거/식비/교통/보험/세금납부/이체/저축/증권출금/기타지출)",
-              },
-              flow_date: { type: "STRING", description: "현금흐름 일자 YYYY-MM-DD" },
               schedule_kind: {
                 type: "STRING",
                 enum: ["tax", "insurance", "real_estate", "income", "other"],
@@ -1107,7 +1052,7 @@ export const RECORD_TOOL_DECLARATIONS = [
                 enum: ["repayment", "increase"],
                 description: "adjust_debt 유형",
               },
-              amount: { type: "NUMBER", description: "납부·상환·차입·배당·현금흐름 금액" },
+              amount: { type: "NUMBER", description: "납부·상환·차입·배당 금액" },
               trade_type: {
                 type: "STRING",
                 enum: ["buy", "sell"],

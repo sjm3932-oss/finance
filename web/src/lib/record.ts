@@ -47,25 +47,13 @@ export const ACCOUNT_TYPE_OPTIONS = [
   { value: "loan", label: "대출" },
 ] as const;
 
-export const INCOME_CATEGORIES = [
-  "월급",
-  "사업소득",
-  "이자",
-  "증권입금",
+export const INTEREST_INCOME_CATEGORIES = [
+  "예금이자",
+  "적금이자",
   "예수금이자",
-  "기타수입",
-] as const;
-
-export const EXPENSE_CATEGORIES = [
-  "생활비",
-  "주거",
-  "식비",
-  "교통",
-  "보험",
-  "세금납부",
-  "이체/저축",
-  "증권출금",
-  "기타지출",
+  "CMA이자",
+  "채권이자",
+  "기타이자",
 ] as const;
 
 export function splitMonthlyPayment(
