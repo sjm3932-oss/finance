@@ -6,6 +6,8 @@ import type { AiRecordDraft } from "@/lib/record";
 
 export const dynamic = "force-dynamic";
 
+const RETENTION_DAYS = 10;
+
 function pageLabelFromPath(from: string, ticker?: string): string | null {
   if (!from) return null;
   if (ticker) return `종목 상세 (${ticker})`;
@@ -19,6 +21,18 @@ function pageLabelFromPath(from: string, ticker?: string): string | null {
   return null;
 }
 
+function kstDateKeyFromIso(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 type RawChatLog = {
   user_id?: string | null;
   user_query?: string | null;
@@ -27,6 +41,52 @@ type RawChatLog = {
   session_id?: string | null;
   meta?: Record<string, unknown> | null;
 };
+
+function rowsToTurns(
+  rows: RawChatLog[],
+  userNameMap: Map<string, string>,
+  fallbackSpeaker: string
+): ChatTurn[] {
+  return rows
+    .slice()
+    .reverse()
+    .flatMap((l) => {
+      const turns: ChatTurn[] = [];
+      const rowSpeaker =
+        (l.user_id && userNameMap.get(l.user_id)) || fallbackSpeaker;
+      const createdAt = l.created_at || undefined;
+      if (l.user_query) {
+        turns.push({
+          role: "user",
+          content: l.user_query,
+          speakerName: rowSpeaker,
+          createdAt,
+        });
+      }
+      if (l.ai_response) {
+        const meta = (l.meta || {}) as Record<string, unknown>;
+        turns.push({
+          role: "model",
+          content: l.ai_response,
+          createdAt,
+          sources: Array.isArray(meta.sources)
+            ? (meta.sources as Array<{ title: string; uri: string }>)
+            : undefined,
+          followups: Array.isArray(meta.followups)
+            ? (meta.followups as string[])
+            : undefined,
+          deepLinks: Array.isArray(meta.deep_links)
+            ? (meta.deep_links as Array<{ label: string; href: string }>)
+            : undefined,
+          proposedRecords: Array.isArray(meta.proposed_records)
+            ? (meta.proposed_records as AiRecordDraft[])
+            : undefined,
+          offTopic: meta.off_topic === true,
+        });
+      }
+      return turns;
+    });
+}
 
 export default async function ChatPage({
   searchParams,
@@ -41,16 +101,20 @@ export default async function ChatPage({
   const speakerName = displayNameFromUser(user || {});
   const today = todayKst();
   const monthStart = `${today.slice(0, 7)}-01`;
+  const cutoffIso = new Date(
+    Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
 
-  // Fetch logs (with graceful fallback if 0039 migration hasn't run yet), users, and reminder inputs in parallel
+  // Fetch recent 10-day logs (graceful fallback if 0039 migration hasn't run yet)
   const [logsAttempt, usersRes, otherAssetsRes, debtsRes, monthDebtTxRes] =
     await Promise.all([
       supabase
         .from("ai_chat_logs")
         .select("user_id,user_query,ai_response,created_at,session_id,meta")
         .neq("user_query", "morning_briefing")
+        .gte("created_at", cutoffIso)
         .order("created_at", { ascending: false })
-        .limit(14),
+        .limit(30),
       supabase.from("users").select("id,display_name,email"),
       supabase
         .from("other_assets")
@@ -75,8 +139,9 @@ export default async function ChatPage({
       .from("ai_chat_logs")
       .select("user_id,user_query,ai_response,created_at")
       .neq("user_query", "morning_briefing")
+      .gte("created_at", cutoffIso)
       .order("created_at", { ascending: false })
-      .limit(14);
+      .limit(30);
     logRows = (fallback.data || []) as RawChatLog[];
   }
 
@@ -100,48 +165,24 @@ export default async function ChatPage({
     userNameMap.set(user.id, speakerName);
   }
 
-  // If latest log has a session_id, group by that session; otherwise take recent 10 rows
-  const latestSessionId = logRows[0]?.session_id || null;
-  const scopedLogs = latestSessionId
-    ? logRows.filter((l) => l.session_id === latestSessionId)
-    : logRows.slice(0, 10);
+  // Show only today's KST conversation by default; collapse older (1~10 days) behind a toggle
+  const todayRows = logRows.filter((l) => kstDateKeyFromIso(l.created_at) === today);
+  const olderRows = logRows.filter((l) => kstDateKeyFromIso(l.created_at) !== today);
 
-  const initialTurns: ChatTurn[] = scopedLogs
-    .slice()
-    .reverse()
-    .flatMap((l) => {
-      const turns: ChatTurn[] = [];
-      const rowSpeaker =
-        (l.user_id && userNameMap.get(l.user_id)) || speakerName;
-      if (l.user_query) {
-        turns.push({
-          role: "user",
-          content: l.user_query,
-          speakerName: rowSpeaker,
-        });
-      }
-      if (l.ai_response) {
-        const meta = (l.meta || {}) as Record<string, unknown>;
-        turns.push({
-          role: "model",
-          content: l.ai_response,
-          sources: Array.isArray(meta.sources)
-            ? (meta.sources as Array<{ title: string; uri: string }>)
-            : undefined,
-          followups: Array.isArray(meta.followups)
-            ? (meta.followups as string[])
-            : undefined,
-          deepLinks: Array.isArray(meta.deep_links)
-            ? (meta.deep_links as Array<{ label: string; href: string }>)
-            : undefined,
-          proposedRecords: Array.isArray(meta.proposed_records)
-            ? (meta.proposed_records as AiRecordDraft[])
-            : undefined,
-          offTopic: meta.off_topic === true,
-        });
-      }
-      return turns;
-    });
+  const latestTodaySessionId = todayRows[0]?.session_id || undefined;
+  const scopedTodayRows = latestTodaySessionId
+    ? todayRows.filter((l) => l.session_id === latestTodaySessionId)
+    : todayRows;
+  const hiddenTodayRows = latestTodaySessionId
+    ? todayRows.filter((l) => l.session_id !== latestTodaySessionId)
+    : [];
+
+  const initialTurns = rowsToTurns(scopedTodayRows, userNameMap, speakerName);
+  const olderTurns = rowsToTurns(
+    [...hiddenTodayRows, ...olderRows],
+    userNameMap,
+    speakerName
+  );
 
   // Smart check-in reminders (max 2)
   const reminders: SmartReminder[] = [];
@@ -193,7 +234,8 @@ export default async function ChatPage({
     <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col space-y-2.5">
       <ChatClient
         initialTurns={initialTurns}
-        initialSessionId={latestSessionId || undefined}
+        olderTurns={olderTurns}
+        initialSessionId={latestTodaySessionId}
         speakerName={speakerName}
         initialQuery={sp.q || ""}
         pageContext={pageContext}

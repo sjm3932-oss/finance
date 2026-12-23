@@ -44,6 +44,15 @@ Deno.serve(async (req) => {
     await requireCronOrCoupleUser(req);
     const supabase = serviceClient();
 
+    // Auto-prune ai_chat_logs older than 10 days before nightly backup
+    const chatCutoffIso = new Date(
+      Date.now() - 10 * 24 * 60 * 60 * 1000
+    ).toISOString();
+    const { count: prunedChatLogs } = await supabase
+      .from("ai_chat_logs")
+      .delete({ count: "exact" })
+      .lt("created_at", chatCutoffIso);
+
     const dump: Record<string, unknown> = {
       exported_at: new Date().toISOString(),
       tables: {},
@@ -105,6 +114,7 @@ Deno.serve(async (req) => {
       path,
       bytes: body.length,
       removed,
+      pruned_chat_logs: prunedChatLogs ?? 0,
     });
   } catch (e) {
     if (e instanceof Response) return e;

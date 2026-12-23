@@ -20,6 +20,7 @@ export type ChatTurn = {
   role: "user" | "model";
   content: string;
   speakerName?: string;
+  createdAt?: string;
   imagePreviewUrl?: string;
   sources?: Source[];
   followups?: string[];
@@ -27,6 +28,43 @@ export type ChatTurn = {
   proposedRecords?: AiRecordDraft[];
   offTopic?: boolean;
 };
+
+function kstDateKey(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+function formatKstDateDivider(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  }).format(d);
+}
+
+function formatKstTime(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(d);
+}
 
 export type ChatPageContext = {
   path: string;
@@ -169,6 +207,7 @@ type StreamFinalResponse = {
 
 export function ChatClient({
   initialTurns = [],
+  olderTurns = [],
   initialSessionId,
   speakerName = "회원",
   initialQuery = "",
@@ -176,6 +215,7 @@ export function ChatClient({
   reminders = [],
 }: {
   initialTurns?: ChatTurn[];
+  olderTurns?: ChatTurn[];
   initialSessionId?: string;
   speakerName?: string;
   initialQuery?: string;
@@ -187,6 +227,7 @@ export function ChatClient({
     () => initialSessionId || newSessionId()
   );
   const [turns, setTurns] = useState<ChatTurn[]>(initialTurns);
+  const [showOlder, setShowOlder] = useState(false);
   const [savedPrevTurns, setSavedPrevTurns] = useState<ChatTurn[] | null>(null);
   const [input, setInput] = useState(initialQuery);
   const [pending, setPending] = useState(false);
@@ -243,6 +284,7 @@ export function ChatClient({
       setSavedPrevTurns(turns);
     }
     setTurns([]);
+    setShowOlder(false);
     setSessionId(newSessionId());
     setError(null);
     setStreamingText("");
@@ -331,12 +373,14 @@ export function ChatClient({
     setStatusText(img ? "이미지 분석 및 자산 확인 중…" : "질문 확인 중…");
 
     const history = turns.slice(-8).map(({ role, content }) => ({ role, content }));
+    const sentAt = new Date().toISOString();
     setTurns((t) => [
       ...t,
       {
         role: "user",
         content: displayMessage,
         speakerName,
+        createdAt: sentAt,
         imagePreviewUrl: img?.previewUrl,
       },
     ]);
@@ -372,6 +416,7 @@ export function ChatClient({
         {
           role: "model",
           content: res.reply,
+          createdAt: new Date().toISOString(),
           sources: res.sources || [],
           followups: res.followups || [],
           deepLinks: res.deep_links || [],
@@ -466,6 +511,8 @@ export function ChatClient({
   const last = turns[turns.length - 1];
   const followups =
     !pending && last?.role === "model" ? last.followups || [] : [];
+  const visibleTurns = showOlder ? [...olderTurns, ...turns] : turns;
+  const olderPairCount = Math.ceil(olderTurns.length / 2);
 
   return (
     <div className="flex min-h-[calc(100dvh-5.5rem)] flex-col">
@@ -483,7 +530,9 @@ export function ChatClient({
           </div>
           <p className="mt-0.5 truncate text-[11px] text-muted">
             {speakerName} 님
-            {pageContext ? ` · ${pageContext.label}에서 이동` : " · 질문 · 시뮬레이션 · 말/캡처로 바로 기록"}
+            {pageContext
+              ? ` · ${pageContext.label}에서 이동`
+              : " · 최근 10일 보관 · 10일 후 자동 삭제"}
           </p>
         </div>
 
@@ -511,7 +560,23 @@ export function ChatClient({
 
       {/* Messages area */}
       <div className="flex-1 space-y-3 overflow-y-auto pb-3">
-        {!turns.length ? (
+        {olderTurns.length > 0 ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowOlder((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[11px] font-bold text-muted shadow-sm transition hover:border-brand/50 hover:text-ink active:scale-95"
+            >
+              <span>
+                {showOlder
+                  ? "이전 대화 접기"
+                  : `이전 대화 보기 (최근 10일 · ${olderPairCount}건)`}
+              </span>
+            </button>
+          </div>
+        ) : null}
+
+        {!visibleTurns.length ? (
           <div className="space-y-3">
             {reminders.length > 0 ? (
               <div className="space-y-2 rounded-2xl border border-brand/25 bg-brand-soft/45 p-3.5">
@@ -574,16 +639,30 @@ export function ChatClient({
           </div>
         ) : null}
 
-        {turns.map((t, i) => {
+        {visibleTurns.map((t, i) => {
           const drafts = t.proposedRecords || [];
           const pendingDrafts = drafts.filter((d) => {
             const st = draftStatus[d.draft_id]?.state;
             return st !== "saved" && st !== "cancelled";
           });
           const userLabel = t.speakerName || speakerName;
+          const dateKey = kstDateKey(t.createdAt);
+          const prevDateKey = i > 0 ? kstDateKey(visibleTurns[i - 1]?.createdAt) : null;
+          const dateDivider =
+            dateKey && dateKey !== prevDateKey
+              ? formatKstDateDivider(t.createdAt)
+              : null;
+          const timeLabel = formatKstTime(t.createdAt);
 
           return (
             <div key={i} className="space-y-2">
+              {dateDivider ? (
+                <div className="flex items-center justify-center py-1">
+                  <span className="rounded-full bg-surface-subtle px-3 py-1 text-[11px] font-bold text-muted ring-1 ring-line/80">
+                    {dateDivider}
+                  </span>
+                </div>
+              ) : null}
               <div
                 className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   t.role === "user"
@@ -595,11 +674,18 @@ export function ChatClient({
               >
                 <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-bold opacity-75">
                   <span>{t.role === "user" ? userLabel : "부자뚱"}</span>
-                  {t.offTopic ? (
-                    <span className="rounded-full bg-surface/80 px-1.5 py-0.5 text-[10px] text-warn">
-                      금융 전용 안내
-                    </span>
-                  ) : null}
+                  <div className="flex items-center gap-1.5">
+                    {t.offTopic ? (
+                      <span className="rounded-full bg-surface/80 px-1.5 py-0.5 text-[10px] text-warn">
+                        금융 전용 안내
+                      </span>
+                    ) : null}
+                    {timeLabel ? (
+                      <time className="text-[10px] font-medium tabular-nums">
+                        {timeLabel}
+                      </time>
+                    ) : null}
+                  </div>
                 </div>
 
                 {t.imagePreviewUrl ? (

@@ -94,7 +94,7 @@ function buildSystemPrompt(
 - 핵심 숫자 중심으로 명확하게 답하고, 더 깊게 볼 내용은 FOLLOWUPS로 넘기세요.
 - 반드시 이 순서로 작성하세요:
 1) 본문
-2) 빈 줄 후 한 줄: 근거: …
+2) 빈 줄 후 한 줄: 근거: … (주의: \`WEALTH_CONTEXT\`, \`propose_wealth_records\`, \`simulate_*\` 같은 내부 코드·영문 변수명을 절대 쓰지 말고, "등록된 자산·포트폴리오 데이터", "대출 중도상환 시뮬레이션 계산", "실시간 시세 및 시장 뉴스"처럼 쉬운 한글로만 쓰세요.)
 3) 빈 줄 후 아래 블록 (사용자가 눌러 이어서 물을 금융 질문 2~3개, 짧고 구체적으로):
 
 FOLLOWUPS:
@@ -130,10 +130,24 @@ function splitReplyAndFollowups(text: string): {
   const match = text.match(
     /\n\s*(?:FOLLOWUPS?|추천\s*질문|이어서\s*물어볼\s*것)\s*:\s*\n([\s\S]*)$/i
   );
+  const cleanEvidence = (body: string): string =>
+    body
+      .split("\n")
+      .map((line) => {
+        if (!line.trim().startsWith("근거:")) return line;
+        return line
+          .replace(/WEALTH_CONTEXT/gi, "등록된 자산 데이터")
+          .replace(/\s*\([^)]*(?:cash_flow|propose_wealth_records|simulate_|fetch_live_market|get_portfolio_health)[^)]*\)/gi, "")
+          .replace(/\b(?:propose_wealth_records|simulate_debt_prepayment|simulate_fx_impact|simulate_invest_vs_repay|get_portfolio_health|fetch_live_market|cash_flow)\b/gi, "자산 분석 도구")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+      })
+      .join("\n");
+
   if (!match) {
-    return { reply: text.trim(), followups: [] };
+    return { reply: cleanEvidence(text.trim()), followups: [] };
   }
-  const head = text.slice(0, match.index).trim();
+  const head = cleanEvidence(text.slice(0, match.index).trim());
   const followups = match[1]
     .split("\n")
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
@@ -1556,20 +1570,24 @@ async function callGeminiWithTools(opts: {
   return { data, toolsUsed, proposedRecords, actuallyUsedSearch };
 }
 
+const CHAT_LOG_RETENTION_DAYS = 10;
+
 async function saveChatLog(opts: {
   supabase: ReturnType<typeof serviceClient>;
+  admin: ReturnType<typeof serviceClient>;
   userId: string;
   message: string;
   finalReply: string;
-  contextSummary: string;
+  contextSummary?: string | null;
   sessionId?: string | null;
   meta?: Record<string, unknown>;
 }) {
+  // Keep DB slim: avoid storing multi-KB raw context dumps on every turn
   const baseRow = {
     user_id: opts.userId,
     user_query: opts.message,
     ai_response: opts.finalReply,
-    context_summary: opts.contextSummary.slice(0, 2000),
+    context_summary: opts.contextSummary ? opts.contextSummary.slice(0, 120) : null,
   };
   const { error } = await opts.supabase.from("ai_chat_logs").insert({
     ...baseRow,
@@ -1580,6 +1598,16 @@ async function saveChatLog(opts: {
     // Graceful fallback if migration 0039 hasn't been applied yet
     await opts.supabase.from("ai_chat_logs").insert(baseRow);
   }
+
+  // Auto-prune logs older than 10 days
+  const cutoffIso = new Date(
+    Date.now() - CHAT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+  await opts.admin
+    .from("ai_chat_logs")
+    .delete()
+    .lt("created_at", cutoffIso)
+    .then(() => null, () => null);
 }
 
 Deno.serve(async (req) => {
@@ -1651,6 +1679,7 @@ Deno.serve(async (req) => {
         if (!skipLog) {
           await saveChatLog({
             supabase,
+            admin,
             userId: user.id,
             message,
             finalReply: refusal.reply,
@@ -1699,6 +1728,7 @@ Deno.serve(async (req) => {
         if (!skipLog) {
           await saveChatLog({
             supabase,
+            admin,
             userId: user.id,
             message,
             finalReply: refusal.reply,
@@ -1796,10 +1826,11 @@ Deno.serve(async (req) => {
       if (!skipLog) {
         await saveChatLog({
           supabase,
+          admin,
           userId: user.id,
           message: logQuery,
           finalReply: reply,
-          contextSummary: built.text.slice(0, 2000),
+          contextSummary: null,
           sessionId,
           meta: {
             sources,
