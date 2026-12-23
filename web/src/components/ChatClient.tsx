@@ -74,27 +74,11 @@ function contextualStarters(ctx: ChatPageContext | null): string[] {
       "지금 우리 순자산 요약해줘",
     ];
   }
-  if (ctx.path.startsWith("/flows")) {
-    return [
-      "이번 달 수입·지출 현금흐름 요약해줘",
-      "오늘 식비 45,000원 지출 기록해줘",
-      "이번 달 월급 400만원 수입 기록해줘",
-      "고정 지출 줄일 만한 포인트 있을까?",
-    ];
-  }
   if (ctx.path.startsWith("/more/deposits")) {
     return [
       "예적금 전체 잔액과 만기 일정 정리해줘",
       "하나은행 정기예금 1천만원 연 3.5% 등록해줘",
       "즉시 쓸 수 있는 현금 비중이 적당한지 점검해줘",
-      "지금 우리 순자산 요약해줘",
-    ];
-  }
-  if (ctx.path.startsWith("/more/tax")) {
-    return [
-      "올해 양도세 추정액과 절세 포인트 알려줘",
-      "해외주식 양도세 250만원 기본공제 활용법 알려줘",
-      "올해 배당 수령 내역 요약해줘",
       "지금 우리 순자산 요약해줘",
     ];
   }
@@ -263,7 +247,17 @@ export function ChatClient({
     setError(null);
     setStreamingText("");
     setAttachedImage(null);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
+
+  useEffect(() => {
+    const onNewChat = () => startNewChat();
+    window.addEventListener("bujattung:new-chat", onNewChat);
+    return () => window.removeEventListener("bujattung:new-chat", onNewChat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turns, pending]);
 
   function restorePrevChat() {
     if (!savedPrevTurns) return;
@@ -557,7 +551,7 @@ export function ChatClient({
                 </p>
                 <p className="mt-1 text-xs text-muted">
                   순자산·종목·환율·중도상환 시뮬레이션부터 말이나 캡처로
-                  예적금·부채·현금흐름·일정까지 바로 기록할 수 있어요.
+                  예적금·부채·매매·배당·일정까지 바로 기록할 수 있어요.
                 </p>
               </div>
               <div className="flex flex-col gap-2">

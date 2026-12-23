@@ -15,7 +15,6 @@ function pageTitleFor(pathname: string): string | null {
   if (pathname.startsWith("/more/net-worth")) return "순자산";
   if (pathname.startsWith("/more/deposits")) return "예적금";
   if (pathname.startsWith("/more/other-assets")) return "기타자산";
-  if (pathname.startsWith("/more/tax")) return "세금";
   if (pathname === "/more") return "더보기";
   if (pathname.startsWith("/calendar")) return "자산 캘린더";
   if (pathname.startsWith("/pnl")) return "손익";
@@ -31,8 +30,8 @@ export function AppHeader({ name }: { name: string }) {
   const router = useRouter();
   const showBack = pathname !== "/";
   const title = pageTitleFor(pathname);
-  const showQuickRecord =
-    !pathname.startsWith("/record") && !pathname.startsWith("/chat");
+  const isChat = pathname.startsWith("/chat");
+  const showQuickRecord = !pathname.startsWith("/record") && !isChat;
 
   function goBack() {
     markNavStart();
@@ -97,6 +96,20 @@ export function AppHeader({ name }: { name: string }) {
 
         <div className="flex shrink-0 items-center gap-1">
           <HeaderPrefButtons />
+          {isChat ? (
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent("bujattung:new-chat"));
+              }}
+              aria-label="새 대화 시작"
+              title="새 대화"
+              className="flex h-9 items-center gap-1 rounded-full bg-brand px-3 text-xs font-extrabold text-white shadow-sm press-icon"
+            >
+              <IconPlus size={14} />
+              <span>새 대화</span>
+            </button>
+          ) : null}
           {showQuickRecord ? (
             <Link
               href="/record"
